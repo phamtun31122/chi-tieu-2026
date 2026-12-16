@@ -922,8 +922,20 @@ html, body {
 
 .form-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.form-col {
+  min-width: 0;
+}
+
+input[type="date"].text-input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
 
 .modal-actions {
