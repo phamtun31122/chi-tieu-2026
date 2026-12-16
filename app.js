@@ -41,6 +41,9 @@
   const monthIncomeEl = $('monthIncome');
   const monthBalanceEl = $('monthBalance');
   const avgBadgeEl = $('avgBadge');
+  const dailyAllowanceBox = $('dailyAllowanceBox');
+  const allowanceLabel = $('allowanceLabel');
+  const allowanceValue = $('allowanceValue');
   const budgetSection = $('budgetSection');
   const budgetText = $('budgetText');
   const budgetPercent = $('budgetPercent');
@@ -242,6 +245,24 @@
       .filter((e) => e.date === todayIso && !isIncome(e))
       .reduce((s, e) => s + e.amount, 0);
     todayTotalEl.textContent = formatVND(todaySum);
+
+    const totalPool = monthIncome > 0 ? monthIncome : budget;
+    if (isCurrentMonth && totalPool > 0) {
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const daysLeft = Math.max(daysInMonth - now.getDate() + 1, 1);
+      const remaining = totalPool - monthExpense;
+      dailyAllowanceBox.classList.remove('hidden', 'over');
+      if (remaining > 0) {
+        allowanceLabel.textContent = `🎯 Còn ${daysLeft} ngày · Được tiêu`;
+        allowanceValue.textContent = `${formatVND(remaining / daysLeft)}/ngày`;
+      } else {
+        dailyAllowanceBox.classList.add('over');
+        allowanceLabel.textContent = `⚠️ Còn ${daysLeft} ngày cuối tháng`;
+        allowanceValue.textContent = 'Vượt hạn mức';
+      }
+    } else {
+      dailyAllowanceBox.classList.add('hidden');
+    }
 
     if (budget > 0) {
       budgetSection.classList.remove('hidden');

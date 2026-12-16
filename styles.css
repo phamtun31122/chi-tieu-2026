@@ -257,7 +257,28 @@ html, body {
 .metric-val.income-val {
   color: #a7f3d0;
 }
+
+.allowance-box {
+  margin-top: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 9px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.allowance-box strong {
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  color: #fde047;
+}
+
+.allowance-box.over strong {
+  color: #fda4af;
 }
 
 .budget-section {
