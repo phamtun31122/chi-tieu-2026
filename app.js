@@ -16,9 +16,6 @@
     { id: 'other', name: 'Khác', emoji: '📦', color: '#64748b' },
   ];
 
-  const SUN_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
-  const MOON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-
   // State
   let expenses = loadJSON(STORAGE_KEYS.EXPENSES, []);
   let budget = Number(localStorage.getItem(STORAGE_KEYS.BUDGET) || 0);
@@ -56,7 +53,7 @@
   const deleteTxBtn = $('deleteTxBtn');
   const modalTitle = $('modalTitle');
   const budgetInput = $('budgetInput');
-  const themeToggleBtn = $('themeToggleBtn');
+  const openSettingsBtn = $('openSettingsBtn');
   const toastEl = $('toast');
 
   function loadJSON(key, fallback) {
@@ -126,15 +123,16 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    themeToggleBtn.innerHTML = theme === 'dark' ? SUN_SVG : MOON_SVG;
+    document.querySelectorAll('#themeSegmented .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.themeVal === theme);
+    });
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#09090b' : '#f2f2f7');
     localStorage.setItem(STORAGE_KEYS.THEME, theme);
   }
 
-  themeToggleBtn.addEventListener('click', () => {
-    const current = document.documentElement.getAttribute('data-theme') || 'dark';
-    applyTheme(current === 'dark' ? 'light' : 'dark');
+  document.querySelectorAll('#themeSegmented .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => applyTheme(btn.dataset.themeVal));
   });
 
   // Render Filter Pills
@@ -501,15 +499,31 @@
 
   searchInput.addEventListener('input', renderHome);
 
-  document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tab = btn.dataset.tab;
-      document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      document.querySelectorAll('.tab-view').forEach((v) => v.classList.remove('active'));
-      $(`view-${tab}`).classList.add('active');
-      if (tab === 'stats') renderStats();
+  function switchTab(tab) {
+    document.querySelectorAll('.nav-item').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === tab);
     });
+    openSettingsBtn.classList.toggle('active', tab === 'settings');
+    document.querySelectorAll('.tab-view').forEach((v) => v.classList.remove('active'));
+    $(`view-${tab}`).classList.add('active');
+    if (tab === 'stats') renderStats();
+  }
+
+  document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  openSettingsBtn.addEventListener('click', () => {
+    const isSettingsOpen = $('view-settings').classList.contains('active');
+    switchTab(isSettingsOpen ? 'home' : 'settings');
+  });
+
+  currentMonthLabel.addEventListener('click', () => {
+    const today = new Date();
+    viewYear = today.getFullYear();
+    viewMonth = today.getMonth();
+    renderAll();
+    showToast('Đã về tháng hiện tại');
   });
 
   if (budget > 0) budgetInput.value = budget.toLocaleString('vi-VN');

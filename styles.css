@@ -70,24 +70,52 @@ html, body {
   border-bottom: 1px solid var(--border);
 }
 
-.month-nav {
-  display: flex;
+.month-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+.month-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.month-arrow:active {
+  background: var(--surface);
+  color: var(--text);
+  transform: scale(0.9);
 }
 
 .month-title {
   margin: 0;
-  font-size: 17px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
   font-weight: 700;
-  min-width: 136px;
+  padding: 4px 10px;
   text-align: center;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.2px;
+  cursor: pointer;
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface-2);
@@ -96,7 +124,13 @@ html, body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.15s ease, opacity 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.icon-btn.active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: rgba(52, 211, 153, 0.14);
 }
 
 .icon-btn:active {
@@ -603,6 +637,35 @@ html, body {
 
 .guide-list li {
   margin-bottom: 6px;
+}
+
+/* Segmented Control (Theme) */
+.segmented-control {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.seg-btn.active {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 /* Bottom Navigation */
