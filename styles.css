@@ -6,8 +6,8 @@
   --text: #fafafa;
   --text-muted: #a1a1aa;
   --border: rgba(255, 255, 255, 0.08);
-  --primary: #38bdf8;
-  --primary-strong: #2563eb;
+  --primary: #34d399;
+  --primary-strong: #059669;
   --danger: #fb7185;
   --success: #4ade80;
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
@@ -23,8 +23,8 @@
   --text: #09090b;
   --text-muted: #71717a;
   --border: rgba(9, 9, 11, 0.07);
-  --primary: #0284c7;
-  --primary-strong: #1d4ed8;
+  --primary: #059669;
+  --primary-strong: #047857;
   --danger: #e11d48;
   --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
 }
@@ -127,11 +127,11 @@ html, body {
 .summary-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 52%, #0f766e 100%);
+  background: linear-gradient(135deg, #065f46 0%, #059669 52%, #10b981 100%);
   color: #ffffff;
   border-radius: 24px;
   padding: 20px;
-  box-shadow: 0 16px 36px rgba(2, 132, 199, 0.28);
+  box-shadow: 0 16px 36px rgba(16, 185, 129, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.18);
   margin-bottom: 14px;
 }
@@ -534,7 +534,7 @@ html, body {
 .bar-fill {
   width: 100%;
   max-width: 14px;
-  background: linear-gradient(180deg, #38bdf8, #2563eb);
+  background: linear-gradient(180deg, #34d399, #059669);
   border-radius: 5px 5px 2px 2px;
   min-height: 2px;
 }
@@ -574,7 +574,7 @@ html, body {
 }
 
 .btn.primary {
-  background: linear-gradient(135deg, #0284c7, #2563eb);
+  background: linear-gradient(135deg, #10b981, #059669);
   color: #fff;
 }
 
@@ -651,12 +651,12 @@ html, body {
   height: 52px;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: linear-gradient(135deg, #38bdf8, #2563eb);
+  background: linear-gradient(135deg, #34d399, #059669);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.45);
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.42);
   cursor: pointer;
   margin-top: -16px;
   transition: transform 0.15s ease;
@@ -807,7 +807,7 @@ html, body {
 
 .cat-btn.selected {
   border-color: var(--primary);
-  background: rgba(56, 189, 248, 0.14);
+  background: rgba(52, 211, 153, 0.14);
   font-weight: 700;
   box-shadow: 0 0 0 1px var(--primary);
 }
