@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Sổ Chi Tiêu</title>
+
+  <!-- iOS PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Chi Tiêu" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="month-nav">
+        <button id="prevMonthBtn" class="icon-btn" aria-label="Tháng trước">‹</button>
+        <h1 id="currentMonthLabel" class="month-title">Tháng 12, 2026</h1>
+        <button id="nextMonthBtn" class="icon-btn" aria-label="Tháng sau">›</button>
+      </div>
+      <button id="themeToggleBtn" class="icon-btn theme-btn" aria-label="Đổi giao diện">🌙</button>
+    </header>
+
+    <!-- Main Views -->
+    <main class="app-main">
+      <!-- TAB 1: HOME / TRANSACTIONS -->
+      <section id="view-home" class="tab-view active">
+        <div class="summary-card">
+          <div class="summary-top">
+            <div>
+              <span class="summary-label">Tổng chi tháng này</span>
+              <div id="monthTotal" class="summary-amount">0 đ</div>
+            </div>
+            <div class="summary-today">
+              <span class="summary-label">Hôm nay</span>
+              <div id="todayTotal" class="today-amount">0 đ</div>
+            </div>
+          </div>
+
+          <div id="budgetSection" class="budget-section hidden">
+            <div class="budget-info">
+              <span id="budgetText">Ngân sách: 0 đ</span>
+              <span id="budgetPercent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="budgetBar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search / Filter bar -->
+        <div class="filter-row">
+          <input id="searchInput" type="search" class="search-input" placeholder="Tìm ghi chú hoặc danh mục..." />
+        </div>
+
+        <!-- Daily grouped list -->
+        <div id="transactionList" class="tx-list"></div>
+      </section>
+
+      <!-- TAB 2: STATS -->
+      <section id="view-stats" class="tab-view">
+        <div class="card">
+          <h2 class="card-title">Chi tiêu theo danh mục</h2>
+          <div id="donutContainer" class="donut-container"></div>
+          <div id="categoryBreakdown" class="breakdown-list"></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Chi tiêu theo ngày trong tháng</h2>
+          <div id="dailyChart" class="daily-chart"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SETTINGS -->
+      <section id="view-settings" class="tab-view">
+        <div class="card">
+          <h2 class="card-title">Ngân sách tháng</h2>
+          <p class="card-desc">Đặt hạn mức chi tiêu mỗi tháng để theo dõi tiến độ.</p>
+          <div class="input-group">
+            <input id="budgetInput" type="text" inputmode="numeric" class="text-input" placeholder="Ví dụ: 5.000.000" />
+            <button id="saveBudgetBtn" class="btn primary">Lưu</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Sao lưu & Xuất dữ liệu</h2>
+          <p class="card-desc">Dữ liệu được lưu trực tiếp trên iPhone của bạn. Hãy xuất file định kỳ để tránh mất khi xóa Safari.</p>
+          <div class="btn-stack">
+            <button id="exportCsvBtn" class="btn secondary">📊 Xuất file Excel (CSV)</button>
+            <button id="exportJsonBtn" class="btn secondary">💾 Sao lưu dữ liệu (JSON)</button>
+            <label class="btn secondary file-label">
+              📥 Khôi phục từ file JSON
+              <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Cài lên Màn hình chính iPhone</h2>
+          <ol class="guide-list">
+            <li>Mở trang web này bằng <strong>Safari</strong>.</li>
+            <li>Bấm nút <strong>Chia sẻ</strong> (ô vuông có mũi tên lên) ở thanh dưới.</li>
+            <li>Chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="card danger-card">
+          <h2 class="card-title">Xóa dữ liệu</h2>
+          <button id="clearAllBtn" class="btn danger">Xóa toàn bộ giao dịch</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="home">
+        <span class="nav-icon">📒</span>
+        <span class="nav-text">Chi tiêu</span>
+      </button>
+      <button id="openAddBtn" class="add-fab" aria-label="Thêm chi tiêu">+</button>
+      <button class="nav-item" data-tab="stats">
+        <span class="nav-icon">📊</span>
+        <span class="nav-text">Thống kê</span>
+      </button>
+      <button class="nav-item" data-tab="settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-text">Cài đặt</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Add / Edit Expense Modal (Bottom Sheet) -->
+  <div id="txModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalTitle">Thêm chi tiêu</h2>
+        <button id="closeModalBtn" class="icon-btn" aria-label="Đóng">✕</button>
+      </div>
+
+      <form id="txForm" class="tx-form">
+        <input type="hidden" id="txId" />
+
+        <div class="amount-box">
+          <label for="txAmount" class="field-label">Số tiền (VNĐ)</label>
+          <input id="txAmount" type="text" inputmode="numeric" class="amount-input" placeholder="0" required autocomplete="off" />
+          <div class="quick-chips">
+            <button type="button" class="chip" data-add="10000">+10k</button>
+            <button type="button" class="chip" data-add="20000">+20k</button>
+            <button type="button" class="chip" data-add="50000">+50k</button>
+            <button type="button" class="chip" data-add="100000">+100k</button>
+            <button type="button" class="chip" data-add="500000">+500k</button>
+          </div>
+        </div>
+
+        <div>
+          <span class="field-label">Danh mục</span>
+          <div id="categoryGrid" class="category-grid"></div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-col">
+            <label for="txDate" class="field-label">Ngày</label>
+            <input id="txDate" type="date" class="text-input" required />
+          </div>
+          <div class="form-col">
+            <label for="txNote" class="field-label">Ghi chú</label>
+            <input id="txNote" type="text" class="text-input" placeholder="Cơm trưa, Grab..." maxlength="60" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="deleteTxBtn" class="btn danger hidden">Xóa</button>
+          <button type="submit" class="btn primary flex-1">Lưu chi tiêu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

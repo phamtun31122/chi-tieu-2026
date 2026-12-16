@@ -1,0 +1,580 @@
+(() => {
+  const STORAGE_KEYS = {
+    EXPENSES: 'chi_tieu_expenses_v1',
+    BUDGET: 'chi_tieu_budget_v1',
+    THEME: 'chi_tieu_theme_v1',
+  };
+
+  const CATEGORIES = [
+    { id: 'food', name: 'Ăn uống', emoji: '🍜', color: '#f97316' },
+    { id: 'transport', name: 'Di chuyển', emoji: '🛵', color: '#38bdf8' },
+    { id: 'shopping', name: 'Mua sắm', emoji: '🛍️', color: '#ec4899' },
+    { id: 'bills', name: 'Hóa đơn', emoji: '🧾', color: '#eab308' },
+    { id: 'entertain', name: 'Giải trí', emoji: '🎮', color: '#a855f7' },
+    { id: 'health', name: 'Sức khỏe', emoji: '💊', color: '#22c55e' },
+    { id: 'coffee', name: 'Cà phê', emoji: '☕', color: '#d97706' },
+    { id: 'other', name: 'Khác', emoji: '📦', color: '#64748b' },
+  ];
+
+  // State
+  let expenses = loadJSON(STORAGE_KEYS.EXPENSES, []);
+  let budget = Number(localStorage.getItem(STORAGE_KEYS.BUDGET) || 0);
+  let selectedCategory = CATEGORIES[0].id;
+  let currentDate = new Date();
+  let viewYear = currentDate.getFullYear();
+  let viewMonth = currentDate.getMonth(); // 0-indexed
+
+  // Elements
+  const $ = (id) => document.getElementById(id);
+  const currentMonthLabel = $('currentMonthLabel');
+  const monthTotalEl = $('monthTotal');
+  const todayTotalEl = $('todayTotal');
+  const budgetSection = $('budgetSection');
+  const budgetText = $('budgetText');
+  const budgetPercent = $('budgetPercent');
+  const budgetBar = $('budgetBar');
+  const searchInput = $('searchInput');
+  const transactionList = $('transactionList');
+  const donutContainer = $('donutContainer');
+  const categoryBreakdown = $('categoryBreakdown');
+  const dailyChart = $('dailyChart');
+
+  const txModal = $('txModal');
+  const txForm = $('txForm');
+  const txIdInput = $('txId');
+  const txAmountInput = $('txAmount');
+  const txDateInput = $('txDate');
+  const txNoteInput = $('txNote');
+  const categoryGrid = $('categoryGrid');
+  const deleteTxBtn = $('deleteTxBtn');
+  const modalTitle = $('modalTitle');
+  const budgetInput = $('budgetInput');
+  const themeToggleBtn = $('themeToggleBtn');
+  const toastEl = $('toast');
+
+  // Helpers
+  function loadJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveExpenses() {
+    localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+  }
+
+  function formatVND(num) {
+    return `${Math.round(num).toLocaleString('vi-VN')} đ`;
+  }
+
+  function parseDigits(str) {
+    return Number(String(str).replace(/\D/g, '')) || 0;
+  }
+
+  function toISODate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatDayHeading(iso) {
+    const todayIso = toISODate(new Date());
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayIso = toISODate(yesterday);
+
+    if (iso === todayIso) return 'Hôm nay';
+    if (iso === yesterdayIso) return 'Hôm qua';
+
+    const [y, m, d] = iso.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    const weekdays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    return `${weekdays[dateObj.getDay()]}, ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+  }
+
+  function getCategory(id) {
+    return CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+  }
+
+  function getMonthExpenses() {
+    const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
+    return expenses.filter((e) => e.date.startsWith(prefix));
+  }
+
+  // Theme
+  function initTheme() {
+    const saved = localStorage.getItem(STORAGE_KEYS.THEME) || 'dark';
+    applyTheme(saved);
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    themeToggleBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#0f172a' : '#f1f5f9');
+    localStorage.setItem(STORAGE_KEYS.THEME, theme);
+  }
+
+  themeToggleBtn.addEventListener('click', () => {
+    const current = document.documentElement.getAttribute('data-theme') || 'dark';
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  });
+
+  // Render Categories in Modal
+  function renderCategoryGrid() {
+    categoryGrid.innerHTML = CATEGORIES.map(
+      (cat) => `
+      <button type="button" class="cat-btn ${cat.id === selectedCategory ? 'selected' : ''}" data-cat="${cat.id}">
+        <span class="cat-emoji">${cat.emoji}</span>
+        <span>${cat.name}</span>
+      </button>
+    `
+    ).join('');
+
+    categoryGrid.querySelectorAll('.cat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedCategory = btn.dataset.cat;
+        renderCategoryGrid();
+      });
+    });
+  }
+
+  // Render Home
+  function renderHome() {
+    currentMonthLabel.textContent = `Tháng ${viewMonth + 1}, ${viewYear}`;
+    const monthItems = getMonthExpenses();
+    const monthSum = monthItems.reduce((s, e) => s + e.amount, 0);
+    monthTotalEl.textContent = formatVND(monthSum);
+
+    const todayIso = toISODate(new Date());
+    const todaySum = expenses
+      .filter((e) => e.date === todayIso)
+      .reduce((s, e) => s + e.amount, 0);
+    todayTotalEl.textContent = formatVND(todaySum);
+
+    if (budget > 0) {
+      budgetSection.classList.remove('hidden');
+      const pct = Math.round((monthSum / budget) * 100);
+      budgetText.textContent = `Ngân sách: ${formatVND(budget)}`;
+      budgetPercent.textContent = `${pct}%`;
+      budgetBar.style.width = `${Math.min(pct, 100)}%`;
+      budgetBar.classList.remove('warn', 'over');
+      if (pct >= 100) budgetBar.classList.add('over');
+      else if (pct >= 80) budgetBar.classList.add('warn');
+    } else {
+      budgetSection.classList.add('hidden');
+    }
+
+    const q = searchInput.value.trim().toLowerCase();
+    const filtered = monthItems
+      .filter((e) => {
+        if (!q) return true;
+        const cat = getCategory(e.category).name.toLowerCase();
+        const note = (e.note || '').toLowerCase();
+        return cat.includes(q) || note.includes(q);
+      })
+      .sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : b.date.localeCompare(a.date)));
+
+    if (filtered.length === 0) {
+      transactionList.innerHTML = `
+        <div class="empty-state">
+          <span class="empty-emoji">💸</span>
+          <div>Chưa có khoản chi nào trong tháng này.</div>
+          <small>Bấm nút <strong>+</strong> bên dưới để ghi lại ngay.</small>
+        </div>
+      `;
+      return;
+    }
+
+    // Group by date
+    const groups = {};
+    for (const item of filtered) {
+      if (!groups[item.date]) groups[item.date] = [];
+      groups[item.date].push(item);
+    }
+
+    transactionList.innerHTML = Object.keys(groups)
+      .sort((a, b) => b.localeCompare(a))
+      .map((date) => {
+        const items = groups[date];
+        const daySum = items.reduce((s, e) => s + e.amount, 0);
+        const rows = items
+          .map((item) => {
+            const cat = getCategory(item.category);
+            return `
+              <div class="tx-item" data-id="${item.id}">
+                <div class="tx-icon" style="background: ${cat.color}22;">${cat.emoji}</div>
+                <div class="tx-info">
+                  <div class="tx-cat">${cat.name}</div>
+                  ${item.note ? `<div class="tx-note">${escapeHtml(item.note)}</div>` : ''}
+                </div>
+                <div class="tx-amount">-${formatVND(item.amount)}</div>
+              </div>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="day-group">
+            <div class="day-header">
+              <span>${formatDayHeading(date)}</span>
+              <span class="day-total">-${formatVND(daySum)}</span>
+            </div>
+            ${rows}
+          </div>
+        `;
+      })
+      .join('');
+
+    transactionList.querySelectorAll('.tx-item').forEach((el) => {
+      el.addEventListener('click', () => openEditModal(el.dataset.id));
+    });
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (m) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[m]);
+  }
+
+  // Render Stats
+  function renderStats() {
+    const monthItems = getMonthExpenses();
+    const total = monthItems.reduce((s, e) => s + e.amount, 0);
+
+    if (total === 0) {
+      donutContainer.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Chưa có dữ liệu tháng này</div>';
+      categoryBreakdown.innerHTML = '';
+      dailyChart.innerHTML = '';
+      return;
+    }
+
+    const byCat = {};
+    for (const item of monthItems) {
+      byCat[item.category] = (byCat[item.category] || 0) + item.amount;
+    }
+
+    const sortedCats = Object.entries(byCat)
+      .map(([id, sum]) => ({ ...getCategory(id), sum }))
+      .sort((a, b) => b.sum - a.sum);
+
+    // SVG Donut
+    const size = 180;
+    const stroke = 26;
+    const radius = (size - stroke) / 2;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+
+    const circles = sortedCats
+      .map((cat) => {
+        const frac = cat.sum / total;
+        const dash = frac * circumference;
+        const svg = `<circle cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="none" stroke="${cat.color}" stroke-width="${stroke}" stroke-dasharray="${dash} ${circumference - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${size / 2} ${size / 2})" />`;
+        offset += dash;
+        return svg;
+      })
+      .join('');
+
+    donutContainer.innerHTML = `
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+        ${circles}
+        <text x="50%" y="48%" text-anchor="middle" fill="var(--text-muted)" font-size="11">Tổng chi</text>
+        <text x="50%" y="59%" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700">${formatVND(total)}</text>
+      </svg>
+    `;
+
+    categoryBreakdown.innerHTML = sortedCats
+      .map((cat) => {
+        const pct = ((cat.sum / total) * 100).toFixed(1);
+        return `
+          <div class="breakdown-item">
+            <span class="breakdown-dot" style="background:${cat.color}"></span>
+            <span class="breakdown-name">${cat.emoji} ${cat.name}</span>
+            <span class="breakdown-pct">${pct}%</span>
+            <span class="breakdown-val">${formatVND(cat.sum)}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    // Daily Bar Chart
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const dailyTotals = Array.from({ length: daysInMonth }, () => 0);
+    for (const item of monthItems) {
+      const day = Number(item.date.split('-')[2]);
+      if (day >= 1 && day <= daysInMonth) dailyTotals[day - 1] += item.amount;
+    }
+    const maxDay = Math.max(...dailyTotals, 1);
+
+    dailyChart.innerHTML = dailyTotals
+      .map((val, idx) => {
+        const h = Math.round((val / maxDay) * 115);
+        return `
+          <div class="bar-col" title="Ngày ${idx + 1}: ${formatVND(val)}">
+            <div class="bar-fill" style="height:${val > 0 ? Math.max(h, 4) : 2}px; opacity:${val > 0 ? 1 : 0.2}"></div>
+            <span class="bar-label">${idx + 1}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function renderAll() {
+    renderHome();
+    renderStats();
+  }
+
+  // Modal Open / Close
+  function openAddModal() {
+    txIdInput.value = '';
+    txAmountInput.value = '';
+    txDateInput.value = toISODate(new Date());
+    txNoteInput.value = '';
+    selectedCategory = CATEGORIES[0].id;
+    modalTitle.textContent = 'Thêm chi tiêu';
+    deleteTxBtn.classList.add('hidden');
+    renderCategoryGrid();
+    txModal.classList.remove('hidden');
+    setTimeout(() => txAmountInput.focus(), 50);
+  }
+
+  function openEditModal(id) {
+    const item = expenses.find((e) => e.id === id);
+    if (!item) return;
+    txIdInput.value = item.id;
+    txAmountInput.value = item.amount.toLocaleString('vi-VN');
+    txDateInput.value = item.date;
+    txNoteInput.value = item.note || '';
+    selectedCategory = item.category;
+    modalTitle.textContent = 'Sửa chi tiêu';
+    deleteTxBtn.classList.remove('hidden');
+    renderCategoryGrid();
+    txModal.classList.remove('hidden');
+  }
+
+  function closeModal() {
+    txModal.classList.add('hidden');
+  }
+
+  $('openAddBtn').addEventListener('click', openAddModal);
+  $('closeModalBtn').addEventListener('click', closeModal);
+  txModal.addEventListener('click', (e) => {
+    if (e.target === txModal) closeModal();
+  });
+
+  // Live format VND input
+  function attachAmountFormatter(input) {
+    input.addEventListener('input', () => {
+      const digits = parseDigits(input.value);
+      input.value = digits > 0 ? digits.toLocaleString('vi-VN') : '';
+    });
+  }
+  attachAmountFormatter(txAmountInput);
+  attachAmountFormatter(budgetInput);
+
+  // Quick chips
+  document.querySelectorAll('.chip[data-add]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const current = parseDigits(txAmountInput.value);
+      const next = current + Number(chip.dataset.add);
+      txAmountInput.value = next.toLocaleString('vi-VN');
+    });
+  });
+
+  // Form Submit
+  txForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const amount = parseDigits(txAmountInput.value);
+    if (amount <= 0) {
+      showToast('Vui lòng nhập số tiền hợp lệ');
+      return;
+    }
+
+    const id = txIdInput.value;
+    const date = txDateInput.value || toISODate(new Date());
+    const note = txNoteInput.value.trim();
+
+    if (id) {
+      const idx = expenses.findIndex((item) => item.id === id);
+      if (idx !== -1) {
+        expenses[idx] = { ...expenses[idx], amount, category: selectedCategory, date, note };
+      }
+      showToast('Đã cập nhật chi tiêu');
+    } else {
+      expenses.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        amount,
+        category: selectedCategory,
+        date,
+        note,
+        createdAt: Date.now(),
+      });
+      showToast('Đã lưu chi tiêu');
+    }
+
+    // Jump view to the saved item's month
+    const [y, m] = date.split('-').map(Number);
+    viewYear = y;
+    viewMonth = m - 1;
+
+    saveExpenses();
+    renderAll();
+    closeModal();
+  });
+
+  // Delete Transaction
+  deleteTxBtn.addEventListener('click', () => {
+    const id = txIdInput.value;
+    if (!id) return;
+    expenses = expenses.filter((e) => e.id !== id);
+    saveExpenses();
+    renderAll();
+    closeModal();
+    showToast('Đã xóa giao dịch');
+  });
+
+  // Month Navigation
+  $('prevMonthBtn').addEventListener('click', () => {
+    viewMonth -= 1;
+    if (viewMonth < 0) {
+      viewMonth = 11;
+      viewYear -= 1;
+    }
+    renderAll();
+  });
+
+  $('nextMonthBtn').addEventListener('click', () => {
+    viewMonth += 1;
+    if (viewMonth > 11) {
+      viewMonth = 0;
+      viewYear += 1;
+    }
+    renderAll();
+  });
+
+  // Search
+  searchInput.addEventListener('input', renderHome);
+
+  // Tabs
+  document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.tab-view').forEach((v) => v.classList.remove('active'));
+      $(`view-${tab}`).classList.add('active');
+      if (tab === 'stats') renderStats();
+    });
+  });
+
+  // Settings: Budget
+  if (budget > 0) budgetInput.value = budget.toLocaleString('vi-VN');
+  $('saveBudgetBtn').addEventListener('click', () => {
+    budget = parseDigits(budgetInput.value);
+    localStorage.setItem(STORAGE_KEYS.BUDGET, String(budget));
+    renderHome();
+    showToast(budget > 0 ? 'Đã lưu ngân sách tháng' : 'Đã tắt ngân sách');
+  });
+
+  // Export CSV (Excel friendly)
+  $('exportCsvBtn').addEventListener('click', () => {
+    if (expenses.length === 0) {
+      showToast('Chưa có dữ liệu để xuất');
+      return;
+    }
+    const header = ['Ngày', 'Danh mục', 'Số tiền (VNĐ)', 'Ghi chú'];
+    const rows = expenses
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((e) => [
+        e.date,
+        getCategory(e.category).name,
+        e.amount,
+        `"${(e.note || '').replace(/"/g, '""')}"`,
+      ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    downloadFile(csv, `chi-tieu-${toISODate(new Date())}.csv`, 'text/csv;charset=utf-8;');
+    showToast('Đã tải file CSV');
+  });
+
+  // Export JSON
+  $('exportJsonBtn').addEventListener('click', () => {
+    const payload = JSON.stringify({ expenses, budget, exportedAt: new Date().toISOString() }, null, 2);
+    downloadFile(payload, `backup-chi-tieu-${toISODate(new Date())}.json`, 'application/json');
+    showToast('Đã tải file sao lưu JSON');
+  });
+
+  // Import JSON
+  $('importJsonInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (Array.isArray(data.expenses)) {
+          expenses = data.expenses;
+          saveExpenses();
+        }
+        if (typeof data.budget === 'number') {
+          budget = data.budget;
+          localStorage.setItem(STORAGE_KEYS.BUDGET, String(budget));
+          budgetInput.value = budget > 0 ? budget.toLocaleString('vi-VN') : '';
+        }
+        renderAll();
+        showToast('Khôi phục dữ liệu thành công');
+      } catch {
+        showToast('File sao lưu không hợp lệ');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  // Clear All
+  $('clearAllBtn').addEventListener('click', () => {
+    if (!confirm('Bạn chắc chắn muốn xóa toàn bộ giao dịch?')) return;
+    expenses = [];
+    saveExpenses();
+    renderAll();
+    showToast('Đã xóa toàn bộ dữ liệu');
+  });
+
+  function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // Register Service Worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  // Init
+  initTheme();
+  renderAll();
+})();
