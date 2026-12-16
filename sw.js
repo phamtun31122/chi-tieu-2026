@@ -1,10 +1,11 @@
-const CACHE_NAME = 'chi-tieu-v3';
+const CACHE_NAME = 'chi-tieu-v4';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './manifest.json',
+  './assets/jp-ukiyoe.jpg',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
