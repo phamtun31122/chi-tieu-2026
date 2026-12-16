@@ -234,13 +234,14 @@
     monthIncomeEl.textContent = `+${formatVND(monthIncome)}`;
     monthBalanceEl.textContent = formatVND(monthIncome - monthExpense);
 
-    const isCurrentMonth = viewYear === now.getFullYear() && viewMonth === now.getMonth();
+    const today = new Date();
+    const isCurrentMonth = viewYear === today.getFullYear() && viewMonth === today.getMonth();
     const daysElapsed = isCurrentMonth
-      ? now.getDate()
+      ? today.getDate()
       : new Date(viewYear, viewMonth + 1, 0).getDate();
     avgBadgeEl.textContent = `TB ${formatVND(monthExpense / Math.max(daysElapsed, 1))}/ngày`;
 
-    const todayIso = toISODate(new Date());
+    const todayIso = toISODate(today);
     const todaySum = expenses
       .filter((e) => e.date === todayIso && !isIncome(e))
       .reduce((s, e) => s + e.amount, 0);
@@ -249,7 +250,7 @@
     const totalPool = monthIncome > 0 ? monthIncome : budget;
     if (isCurrentMonth && totalPool > 0) {
       const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-      const daysLeft = Math.max(daysInMonth - now.getDate() + 1, 1);
+      const daysLeft = Math.max(daysInMonth - today.getDate() + 1, 1);
       const remaining = totalPool - monthExpense;
       dailyAllowanceBox.classList.remove('hidden', 'over');
       if (remaining > 0) {
@@ -689,6 +690,10 @@
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) renderAll();
+  });
 
   initTheme();
   renderFilterPills();
