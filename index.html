@@ -47,14 +47,18 @@
             <div id="avgBadge" class="avg-badge">0 đ/ngày</div>
           </div>
 
-          <div class="summary-metrics">
+          <div class="summary-metrics three-cols">
             <div class="metric-pill">
               <span class="metric-label">Hôm nay</span>
               <span id="todayTotal" class="metric-val">0 đ</span>
             </div>
             <div class="metric-pill">
-              <span class="metric-label">Giao dịch</span>
-              <span id="txCount" class="metric-val">0</span>
+              <span class="metric-label">Tiền vào</span>
+              <span id="monthIncome" class="metric-val income-val">+0 đ</span>
+            </div>
+            <div class="metric-pill">
+              <span class="metric-label">Còn lại</span>
+              <span id="monthBalance" class="metric-val">0 đ</span>
             </div>
           </div>
 
@@ -175,6 +179,11 @@
       <form id="txForm" class="tx-form">
         <input type="hidden" id="txId" />
 
+        <div class="segmented-control" id="txTypeToggle">
+          <button type="button" class="seg-btn active" data-type="expense">💸 Khoản chi</button>
+          <button type="button" class="seg-btn" data-type="income">💰 Tiền vào</button>
+        </div>
+
         <div class="amount-box">
           <label for="txAmount" class="field-label">Số tiền</label>
           <div class="amount-input-wrap">
@@ -208,7 +217,7 @@
 
         <div class="modal-actions">
           <button type="button" id="deleteTxBtn" class="btn danger hidden">Xóa</button>
-          <button type="submit" class="btn primary flex-1">Lưu chi tiêu</button>
+          <button type="submit" id="saveTxBtn" class="btn primary flex-1">Lưu chi tiêu</button>
         </div>
       </form>
     </div>

@@ -5,7 +5,7 @@
     THEME: 'chi_tieu_theme_v1',
   };
 
-  const CATEGORIES = [
+  const EXPENSE_CATEGORIES = [
     { id: 'food', name: 'Ăn uống', emoji: '🍜', color: '#f97316' },
     { id: 'transport', name: 'Di chuyển', emoji: '🛵', color: '#38bdf8' },
     { id: 'shopping', name: 'Mua sắm', emoji: '🛍️', color: '#ec4899' },
@@ -16,11 +16,19 @@
     { id: 'other', name: 'Khác', emoji: '📦', color: '#64748b' },
   ];
 
+  const INCOME_CATEGORIES = [
+    { id: 'dad', name: 'Bố cho', emoji: '👨‍👦', color: '#10b981' },
+    { id: 'mom', name: 'Mẹ / Gia đình', emoji: '🏠', color: '#34d399' },
+    { id: 'work', name: 'Làm thêm', emoji: '💼', color: '#06b6d4' },
+    { id: 'gift', name: 'Khác', emoji: '🎁', color: '#84cc16' },
+  ];
+
   // State
   let expenses = loadJSON(STORAGE_KEYS.EXPENSES, []);
   let budget = Number(localStorage.getItem(STORAGE_KEYS.BUDGET) || 0);
-  let selectedCategory = CATEGORIES[0].id;
-  let activeFilterCat = 'all';
+  let txType = 'expense';
+  let selectedCategory = EXPENSE_CATEGORIES[0].id;
+  let activeFilter = 'all';
   const now = new Date();
   let viewYear = now.getFullYear();
   let viewMonth = now.getMonth();
@@ -30,8 +38,9 @@
   const currentMonthLabel = $('currentMonthLabel');
   const monthTotalEl = $('monthTotal');
   const todayTotalEl = $('todayTotal');
+  const monthIncomeEl = $('monthIncome');
+  const monthBalanceEl = $('monthBalance');
   const avgBadgeEl = $('avgBadge');
-  const txCountEl = $('txCount');
   const budgetSection = $('budgetSection');
   const budgetText = $('budgetText');
   const budgetPercent = $('budgetPercent');
@@ -51,6 +60,7 @@
   const txNoteInput = $('txNote');
   const categoryGrid = $('categoryGrid');
   const deleteTxBtn = $('deleteTxBtn');
+  const saveTxBtn = $('saveTxBtn');
   const modalTitle = $('modalTitle');
   const budgetInput = $('budgetInput');
   const openSettingsBtn = $('openSettingsBtn');
@@ -70,7 +80,8 @@
   }
 
   function formatVND(num) {
-    return `${Math.round(num).toLocaleString('vi-VN')} đ`;
+    const sign = num < 0 ? '-' : '';
+    return `${sign}${Math.round(Math.abs(num)).toLocaleString('vi-VN')} đ`;
   }
 
   function parseDigits(str) {
@@ -106,11 +117,20 @@
     showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 2200);
   }
 
-  function getCategory(id) {
-    return CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+  function isIncome(item) {
+    return item.type === 'income';
   }
 
-  function getMonthExpenses() {
+  function getCategory(id, type = 'expense') {
+    const list = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+    return (
+      list.find((c) => c.id === id) ||
+      INCOME_CATEGORIES.find((c) => c.id === id) ||
+      EXPENSE_CATEGORIES[EXPENSE_CATEGORIES.length - 1]
+    );
+  }
+
+  function getMonthItems() {
     const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
     return expenses.filter((e) => e.date.startsWith(prefix));
   }
@@ -139,35 +159,58 @@
   function renderFilterPills() {
     const pills = [
       { id: 'all', label: 'Tất cả' },
-      ...CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.name}` })),
+      { id: 'dad', label: '👨‍👦 Bố cho' },
+      { id: 'income', label: '💰 Tiền vào' },
+      ...EXPENSE_CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.name}` })),
     ];
 
     filterPillsEl.innerHTML = pills
       .map(
         (p) =>
-          `<button type="button" class="filter-pill ${activeFilterCat === p.id ? 'active' : ''}" data-filter="${p.id}">${p.label}</button>`
+          `<button type="button" class="filter-pill ${activeFilter === p.id ? 'active' : ''}" data-filter="${p.id}">${p.label}</button>`
       )
       .join('');
 
     filterPillsEl.querySelectorAll('.filter-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
-        activeFilterCat = btn.dataset.filter;
+        activeFilter = btn.dataset.filter;
         renderFilterPills();
         renderHome();
       });
     });
   }
 
+  // Modal Type Toggle
+  function setTxType(type) {
+    txType = type;
+    document.querySelectorAll('#txTypeToggle .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.type === type);
+    });
+    const list = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+    if (!list.some((c) => c.id === selectedCategory)) {
+      selectedCategory = list[0].id;
+    }
+    saveTxBtn.textContent = type === 'income' ? 'Lưu tiền vào' : 'Lưu chi tiêu';
+    renderCategoryGrid();
+  }
+
+  document.querySelectorAll('#txTypeToggle .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setTxType(btn.dataset.type));
+  });
+
   // Render Categories in Modal
   function renderCategoryGrid() {
-    categoryGrid.innerHTML = CATEGORIES.map(
-      (cat) => `
+    const list = txType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+    categoryGrid.innerHTML = list
+      .map(
+        (cat) => `
       <button type="button" class="cat-btn ${cat.id === selectedCategory ? 'selected' : ''}" data-cat="${cat.id}">
         <span class="cat-emoji">${cat.emoji}</span>
         <span>${cat.name}</span>
       </button>
     `
-    ).join('');
+      )
+      .join('');
 
     categoryGrid.querySelectorAll('.cat-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -180,26 +223,29 @@
   // Render Home
   function renderHome() {
     currentMonthLabel.textContent = `Tháng ${viewMonth + 1}, ${viewYear}`;
-    const monthItems = getMonthExpenses();
-    const monthSum = monthItems.reduce((s, e) => s + e.amount, 0);
-    monthTotalEl.textContent = formatVND(monthSum);
-    txCountEl.textContent = `${monthItems.length} lần`;
+    const monthItems = getMonthItems();
+    const monthExpense = monthItems.filter((e) => !isIncome(e)).reduce((s, e) => s + e.amount, 0);
+    const monthIncome = monthItems.filter((e) => isIncome(e)).reduce((s, e) => s + e.amount, 0);
+
+    monthTotalEl.textContent = formatVND(monthExpense);
+    monthIncomeEl.textContent = `+${formatVND(monthIncome)}`;
+    monthBalanceEl.textContent = formatVND(monthIncome - monthExpense);
 
     const isCurrentMonth = viewYear === now.getFullYear() && viewMonth === now.getMonth();
     const daysElapsed = isCurrentMonth
       ? now.getDate()
       : new Date(viewYear, viewMonth + 1, 0).getDate();
-    avgBadgeEl.textContent = `TB ${formatVND(monthSum / Math.max(daysElapsed, 1))}/ngày`;
+    avgBadgeEl.textContent = `TB ${formatVND(monthExpense / Math.max(daysElapsed, 1))}/ngày`;
 
     const todayIso = toISODate(new Date());
     const todaySum = expenses
-      .filter((e) => e.date === todayIso)
+      .filter((e) => e.date === todayIso && !isIncome(e))
       .reduce((s, e) => s + e.amount, 0);
     todayTotalEl.textContent = formatVND(todaySum);
 
     if (budget > 0) {
       budgetSection.classList.remove('hidden');
-      const pct = Math.round((monthSum / budget) * 100);
+      const pct = Math.round((monthExpense / budget) * 100);
       budgetText.textContent = `Ngân sách: ${formatVND(budget)}`;
       budgetPercent.textContent = `${pct}%`;
       budgetBar.style.width = `${Math.min(pct, 100)}%`;
@@ -213,9 +259,12 @@
     const q = searchInput.value.trim().toLowerCase();
     const filtered = monthItems
       .filter((e) => {
-        if (activeFilterCat !== 'all' && e.category !== activeFilterCat) return false;
+        if (activeFilter === 'income' && !isIncome(e)) return false;
+        else if (activeFilter !== 'all' && activeFilter !== 'income' && e.category !== activeFilter) {
+          return false;
+        }
         if (!q) return true;
-        const cat = getCategory(e.category).name.toLowerCase();
+        const cat = getCategory(e.category, e.type).name.toLowerCase();
         const note = (e.note || '').toLowerCase();
         return cat.includes(q) || note.includes(q);
       })
@@ -225,7 +274,7 @@
       transactionList.innerHTML = `
         <div class="empty-state">
           <span class="empty-emoji">💸</span>
-          <div>Chưa có khoản chi nào phù hợp.</div>
+          <div>Chưa có giao dịch nào phù hợp.</div>
           <small>Bấm nút <strong>+</strong> bên dưới để ghi lại ngay.</small>
         </div>
       `;
@@ -242,10 +291,16 @@
       .sort((a, b) => b.localeCompare(a))
       .map((date) => {
         const items = groups[date];
-        const daySum = items.reduce((s, e) => s + e.amount, 0);
+        const dayExp = items.filter((e) => !isIncome(e)).reduce((s, e) => s + e.amount, 0);
+        const dayInc = items.filter((e) => isIncome(e)).reduce((s, e) => s + e.amount, 0);
+        const dayParts = [];
+        if (dayInc > 0) dayParts.push(`+${formatVND(dayInc)}`);
+        if (dayExp > 0) dayParts.push(`-${formatVND(dayExp)}`);
+
         const rows = items
           .map((item) => {
-            const cat = getCategory(item.category);
+            const inc = isIncome(item);
+            const cat = getCategory(item.category, item.type);
             return `
               <div class="tx-item" data-id="${item.id}">
                 <div class="tx-icon" style="background: ${cat.color}22;">${cat.emoji}</div>
@@ -253,7 +308,7 @@
                   <div class="tx-cat">${cat.name}</div>
                   ${item.note ? `<div class="tx-note">${escapeHtml(item.note)}</div>` : ''}
                 </div>
-                <div class="tx-amount">-${formatVND(item.amount)}</div>
+                <div class="tx-amount ${inc ? 'income' : ''}">${inc ? '+' : '-'}${formatVND(item.amount)}</div>
               </div>
             `;
           })
@@ -263,7 +318,7 @@
           <div class="day-section">
             <div class="day-header">
               <span>${formatDayHeading(date)}</span>
-              <span class="day-total">-${formatVND(daySum)}</span>
+              <span class="day-total">${dayParts.join(' · ')}</span>
             </div>
             <div class="day-group">${rows}</div>
           </div>
@@ -286,13 +341,13 @@
     })[m]);
   }
 
-  // Render Stats
+  // Render Stats (expenses only)
   function renderStats() {
-    const monthItems = getMonthExpenses();
+    const monthItems = getMonthItems().filter((e) => !isIncome(e));
     const total = monthItems.reduce((s, e) => s + e.amount, 0);
 
     if (total === 0) {
-      donutContainer.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Chưa có dữ liệu tháng này</div>';
+      donutContainer.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Chưa có dữ liệu chi tiêu tháng này</div>';
       categoryBreakdown.innerHTML = '';
       dailyChart.innerHTML = '';
       return;
@@ -304,7 +359,7 @@
     }
 
     const sortedCats = Object.entries(byCat)
-      .map(([id, sum]) => ({ ...getCategory(id), sum }))
+      .map(([id, sum]) => ({ ...getCategory(id, 'expense'), sum }))
       .sort((a, b) => b.sum - a.sum);
 
     const size = 186;
@@ -381,10 +436,10 @@
     txAmountInput.value = '';
     txDateInput.value = toISODate(new Date());
     txNoteInput.value = '';
-    selectedCategory = CATEGORIES[0].id;
-    modalTitle.textContent = 'Thêm chi tiêu';
+    selectedCategory = EXPENSE_CATEGORIES[0].id;
+    setTxType('expense');
+    modalTitle.textContent = 'Thêm giao dịch';
     deleteTxBtn.classList.add('hidden');
-    renderCategoryGrid();
     txModal.classList.remove('hidden');
     setTimeout(() => txAmountInput.focus(), 50);
   }
@@ -397,9 +452,9 @@
     txDateInput.value = item.date;
     txNoteInput.value = item.note || '';
     selectedCategory = item.category;
-    modalTitle.textContent = 'Sửa chi tiêu';
+    setTxType(item.type || 'expense');
+    modalTitle.textContent = 'Sửa giao dịch';
     deleteTxBtn.classList.remove('hidden');
-    renderCategoryGrid();
     txModal.classList.remove('hidden');
   }
 
@@ -445,19 +500,20 @@
     if (id) {
       const idx = expenses.findIndex((item) => item.id === id);
       if (idx !== -1) {
-        expenses[idx] = { ...expenses[idx], amount, category: selectedCategory, date, note };
+        expenses[idx] = { ...expenses[idx], type: txType, amount, category: selectedCategory, date, note };
       }
-      showToast('Đã cập nhật chi tiêu');
+      showToast('Đã cập nhật giao dịch');
     } else {
       expenses.push({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: txType,
         amount,
         category: selectedCategory,
         date,
         note,
         createdAt: Date.now(),
       });
-      showToast('Đã lưu chi tiêu');
+      showToast(txType === 'income' ? 'Đã lưu tiền vào' : 'Đã lưu chi tiêu');
     }
 
     const [y, m] = date.split('-').map(Number);
@@ -539,13 +595,14 @@
       showToast('Chưa có dữ liệu để xuất');
       return;
     }
-    const header = ['Ngày', 'Danh mục', 'Số tiền (VNĐ)', 'Ghi chú'];
+    const header = ['Ngày', 'Loại', 'Danh mục', 'Số tiền (VNĐ)', 'Ghi chú'];
     const rows = expenses
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date))
       .map((e) => [
         e.date,
-        getCategory(e.category).name,
+        isIncome(e) ? 'Tiền vào' : 'Chi tiêu',
+        getCategory(e.category, e.type).name,
         e.amount,
         `"${(e.note || '').replace(/"/g, '""')}"`,
       ]);

@@ -221,18 +221,23 @@ html, body {
 .summary-metrics {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
   margin-top: 16px;
 }
 
+.summary-metrics.three-cols {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .metric-pill {
-  background: rgba(0, 0, 0, 0.16);
+  background: rgba(0, 0, 0, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
-  padding: 10px 12px;
+  padding: 9px 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .metric-label {
@@ -241,8 +246,17 @@ html, body {
 }
 
 .metric-val {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric-val.income-val {
+  color: #a7f3d0;
+}
   font-variant-numeric: tabular-nums;
 }
 
@@ -445,6 +459,10 @@ html, body {
   color: var(--danger);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.tx-amount.income {
+  color: var(--success);
 }
 
 .empty-state {
