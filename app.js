@@ -16,23 +16,30 @@
     { id: 'other', name: 'Khác', emoji: '📦', color: '#64748b' },
   ];
 
+  const SUN_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+  const MOON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
   // State
   let expenses = loadJSON(STORAGE_KEYS.EXPENSES, []);
   let budget = Number(localStorage.getItem(STORAGE_KEYS.BUDGET) || 0);
   let selectedCategory = CATEGORIES[0].id;
-  let currentDate = new Date();
-  let viewYear = currentDate.getFullYear();
-  let viewMonth = currentDate.getMonth(); // 0-indexed
+  let activeFilterCat = 'all';
+  const now = new Date();
+  let viewYear = now.getFullYear();
+  let viewMonth = now.getMonth();
 
   // Elements
   const $ = (id) => document.getElementById(id);
   const currentMonthLabel = $('currentMonthLabel');
   const monthTotalEl = $('monthTotal');
   const todayTotalEl = $('todayTotal');
+  const avgBadgeEl = $('avgBadge');
+  const txCountEl = $('txCount');
   const budgetSection = $('budgetSection');
   const budgetText = $('budgetText');
   const budgetPercent = $('budgetPercent');
   const budgetBar = $('budgetBar');
+  const filterPillsEl = $('filterPills');
   const searchInput = $('searchInput');
   const transactionList = $('transactionList');
   const donutContainer = $('donutContainer');
@@ -52,7 +59,6 @@
   const themeToggleBtn = $('themeToggleBtn');
   const toastEl = $('toast');
 
-  // Helpers
   function loadJSON(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -120,9 +126,9 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    themeToggleBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    themeToggleBtn.innerHTML = theme === 'dark' ? SUN_SVG : MOON_SVG;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#0f172a' : '#f1f5f9');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#09090b' : '#f2f2f7');
     localStorage.setItem(STORAGE_KEYS.THEME, theme);
   }
 
@@ -130,6 +136,29 @@
     const current = document.documentElement.getAttribute('data-theme') || 'dark';
     applyTheme(current === 'dark' ? 'light' : 'dark');
   });
+
+  // Render Filter Pills
+  function renderFilterPills() {
+    const pills = [
+      { id: 'all', label: 'Tất cả' },
+      ...CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.name}` })),
+    ];
+
+    filterPillsEl.innerHTML = pills
+      .map(
+        (p) =>
+          `<button type="button" class="filter-pill ${activeFilterCat === p.id ? 'active' : ''}" data-filter="${p.id}">${p.label}</button>`
+      )
+      .join('');
+
+    filterPillsEl.querySelectorAll('.filter-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeFilterCat = btn.dataset.filter;
+        renderFilterPills();
+        renderHome();
+      });
+    });
+  }
 
   // Render Categories in Modal
   function renderCategoryGrid() {
@@ -156,6 +185,13 @@
     const monthItems = getMonthExpenses();
     const monthSum = monthItems.reduce((s, e) => s + e.amount, 0);
     monthTotalEl.textContent = formatVND(monthSum);
+    txCountEl.textContent = `${monthItems.length} lần`;
+
+    const isCurrentMonth = viewYear === now.getFullYear() && viewMonth === now.getMonth();
+    const daysElapsed = isCurrentMonth
+      ? now.getDate()
+      : new Date(viewYear, viewMonth + 1, 0).getDate();
+    avgBadgeEl.textContent = `TB ${formatVND(monthSum / Math.max(daysElapsed, 1))}/ngày`;
 
     const todayIso = toISODate(new Date());
     const todaySum = expenses
@@ -179,6 +215,7 @@
     const q = searchInput.value.trim().toLowerCase();
     const filtered = monthItems
       .filter((e) => {
+        if (activeFilterCat !== 'all' && e.category !== activeFilterCat) return false;
         if (!q) return true;
         const cat = getCategory(e.category).name.toLowerCase();
         const note = (e.note || '').toLowerCase();
@@ -190,14 +227,13 @@
       transactionList.innerHTML = `
         <div class="empty-state">
           <span class="empty-emoji">💸</span>
-          <div>Chưa có khoản chi nào trong tháng này.</div>
+          <div>Chưa có khoản chi nào phù hợp.</div>
           <small>Bấm nút <strong>+</strong> bên dưới để ghi lại ngay.</small>
         </div>
       `;
       return;
     }
 
-    // Group by date
     const groups = {};
     for (const item of filtered) {
       if (!groups[item.date]) groups[item.date] = [];
@@ -226,12 +262,12 @@
           .join('');
 
         return `
-          <div class="day-group">
+          <div class="day-section">
             <div class="day-header">
               <span>${formatDayHeading(date)}</span>
               <span class="day-total">-${formatVND(daySum)}</span>
             </div>
-            ${rows}
+            <div class="day-group">${rows}</div>
           </div>
         `;
       })
@@ -273,9 +309,8 @@
       .map(([id, sum]) => ({ ...getCategory(id), sum }))
       .sort((a, b) => b.sum - a.sum);
 
-    // SVG Donut
-    const size = 180;
-    const stroke = 26;
+    const size = 186;
+    const stroke = 24;
     const radius = (size - stroke) / 2;
     const circumference = 2 * Math.PI * radius;
     let offset = 0;
@@ -293,7 +328,7 @@
     donutContainer.innerHTML = `
       <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
         ${circles}
-        <text x="50%" y="48%" text-anchor="middle" fill="var(--text-muted)" font-size="11">Tổng chi</text>
+        <text x="50%" y="47%" text-anchor="middle" fill="var(--text-muted)" font-size="11">Tổng chi</text>
         <text x="50%" y="59%" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700">${formatVND(total)}</text>
       </svg>
     `;
@@ -302,17 +337,21 @@
       .map((cat) => {
         const pct = ((cat.sum / total) * 100).toFixed(1);
         return `
-          <div class="breakdown-item">
-            <span class="breakdown-dot" style="background:${cat.color}"></span>
-            <span class="breakdown-name">${cat.emoji} ${cat.name}</span>
-            <span class="breakdown-pct">${pct}%</span>
-            <span class="breakdown-val">${formatVND(cat.sum)}</span>
+          <div class="breakdown-row">
+            <div class="breakdown-item">
+              <span class="breakdown-dot" style="background:${cat.color}"></span>
+              <span class="breakdown-name">${cat.emoji} ${cat.name}</span>
+              <span class="breakdown-pct">${pct}%</span>
+              <span class="breakdown-val">${formatVND(cat.sum)}</span>
+            </div>
+            <div class="cat-bar-track">
+              <div class="cat-bar-fill" style="width:${pct}%; background:${cat.color}"></div>
+            </div>
           </div>
         `;
       })
       .join('');
 
-    // Daily Bar Chart
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const dailyTotals = Array.from({ length: daysInMonth }, () => 0);
     for (const item of monthItems) {
@@ -326,7 +365,7 @@
         const h = Math.round((val / maxDay) * 115);
         return `
           <div class="bar-col" title="Ngày ${idx + 1}: ${formatVND(val)}">
-            <div class="bar-fill" style="height:${val > 0 ? Math.max(h, 4) : 2}px; opacity:${val > 0 ? 1 : 0.2}"></div>
+            <div class="bar-fill" style="height:${val > 0 ? Math.max(h, 4) : 2}px; opacity:${val > 0 ? 1 : 0.18}"></div>
             <span class="bar-label">${idx + 1}</span>
           </div>
         `;
@@ -339,7 +378,6 @@
     renderStats();
   }
 
-  // Modal Open / Close
   function openAddModal() {
     txIdInput.value = '';
     txAmountInput.value = '';
@@ -377,7 +415,6 @@
     if (e.target === txModal) closeModal();
   });
 
-  // Live format VND input
   function attachAmountFormatter(input) {
     input.addEventListener('input', () => {
       const digits = parseDigits(input.value);
@@ -387,7 +424,6 @@
   attachAmountFormatter(txAmountInput);
   attachAmountFormatter(budgetInput);
 
-  // Quick chips
   document.querySelectorAll('.chip[data-add]').forEach((chip) => {
     chip.addEventListener('click', () => {
       const current = parseDigits(txAmountInput.value);
@@ -396,7 +432,6 @@
     });
   });
 
-  // Form Submit
   txForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const amount = parseDigits(txAmountInput.value);
@@ -427,7 +462,6 @@
       showToast('Đã lưu chi tiêu');
     }
 
-    // Jump view to the saved item's month
     const [y, m] = date.split('-').map(Number);
     viewYear = y;
     viewMonth = m - 1;
@@ -437,7 +471,6 @@
     closeModal();
   });
 
-  // Delete Transaction
   deleteTxBtn.addEventListener('click', () => {
     const id = txIdInput.value;
     if (!id) return;
@@ -448,7 +481,6 @@
     showToast('Đã xóa giao dịch');
   });
 
-  // Month Navigation
   $('prevMonthBtn').addEventListener('click', () => {
     viewMonth -= 1;
     if (viewMonth < 0) {
@@ -467,10 +499,8 @@
     renderAll();
   });
 
-  // Search
   searchInput.addEventListener('input', renderHome);
 
-  // Tabs
   document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.tab;
@@ -482,7 +512,6 @@
     });
   });
 
-  // Settings: Budget
   if (budget > 0) budgetInput.value = budget.toLocaleString('vi-VN');
   $('saveBudgetBtn').addEventListener('click', () => {
     budget = parseDigits(budgetInput.value);
@@ -491,7 +520,6 @@
     showToast(budget > 0 ? 'Đã lưu ngân sách tháng' : 'Đã tắt ngân sách');
   });
 
-  // Export CSV (Excel friendly)
   $('exportCsvBtn').addEventListener('click', () => {
     if (expenses.length === 0) {
       showToast('Chưa có dữ liệu để xuất');
@@ -512,14 +540,12 @@
     showToast('Đã tải file CSV');
   });
 
-  // Export JSON
   $('exportJsonBtn').addEventListener('click', () => {
     const payload = JSON.stringify({ expenses, budget, exportedAt: new Date().toISOString() }, null, 2);
     downloadFile(payload, `backup-chi-tieu-${toISODate(new Date())}.json`, 'application/json');
     showToast('Đã tải file sao lưu JSON');
   });
 
-  // Import JSON
   $('importJsonInput').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -546,7 +572,6 @@
     e.target.value = '';
   });
 
-  // Clear All
   $('clearAllBtn').addEventListener('click', () => {
     if (!confirm('Bạn chắc chắn muốn xóa toàn bộ giao dịch?')) return;
     expenses = [];
@@ -567,14 +592,13 @@
     URL.revokeObjectURL(url);
   }
 
-  // Register Service Worker
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
 
-  // Init
   initTheme();
+  renderFilterPills();
   renderAll();
 })();

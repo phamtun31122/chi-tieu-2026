@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Chi Tiêu" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#09090b" />
   <link rel="apple-touch-icon" href="./icons/icon-180.png" />
   <link rel="manifest" href="./manifest.json" />
 
@@ -20,11 +20,15 @@
     <!-- Header -->
     <header class="app-header">
       <div class="month-nav">
-        <button id="prevMonthBtn" class="icon-btn" aria-label="Tháng trước">‹</button>
+        <button id="prevMonthBtn" class="icon-btn" aria-label="Tháng trước">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
         <h1 id="currentMonthLabel" class="month-title">Tháng 12, 2026</h1>
-        <button id="nextMonthBtn" class="icon-btn" aria-label="Tháng sau">›</button>
+        <button id="nextMonthBtn" class="icon-btn" aria-label="Tháng sau">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
       </div>
-      <button id="themeToggleBtn" class="icon-btn theme-btn" aria-label="Đổi giao diện">🌙</button>
+      <button id="themeToggleBtn" class="icon-btn theme-btn" aria-label="Đổi giao diện"></button>
     </header>
 
     <!-- Main Views -->
@@ -32,14 +36,23 @@
       <!-- TAB 1: HOME / TRANSACTIONS -->
       <section id="view-home" class="tab-view active">
         <div class="summary-card">
+          <div class="summary-glow"></div>
           <div class="summary-top">
             <div>
               <span class="summary-label">Tổng chi tháng này</span>
               <div id="monthTotal" class="summary-amount">0 đ</div>
             </div>
-            <div class="summary-today">
-              <span class="summary-label">Hôm nay</span>
-              <div id="todayTotal" class="today-amount">0 đ</div>
+            <div id="avgBadge" class="avg-badge">0 đ/ngày</div>
+          </div>
+
+          <div class="summary-metrics">
+            <div class="metric-pill">
+              <span class="metric-label">Hôm nay</span>
+              <span id="todayTotal" class="metric-val">0 đ</span>
+            </div>
+            <div class="metric-pill">
+              <span class="metric-label">Giao dịch</span>
+              <span id="txCount" class="metric-val">0</span>
             </div>
           </div>
 
@@ -54,9 +67,12 @@
           </div>
         </div>
 
-        <!-- Search / Filter bar -->
-        <div class="filter-row">
-          <input id="searchInput" type="search" class="search-input" placeholder="Tìm ghi chú hoặc danh mục..." />
+        <!-- Quick Category Filter + Search -->
+        <div id="filterPills" class="filter-pills"></div>
+
+        <div class="search-wrap">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="searchInput" type="search" class="search-input" placeholder="Tìm ghi chú, danh mục..." />
         </div>
 
         <!-- Daily grouped list -->
@@ -72,7 +88,7 @@
         </div>
 
         <div class="card">
-          <h2 class="card-title">Chi tiêu theo ngày trong tháng</h2>
+          <h2 class="card-title">Chi tiêu theo ngày</h2>
           <div id="dailyChart" class="daily-chart"></div>
         </div>
       </section>
@@ -90,7 +106,7 @@
 
         <div class="card">
           <h2 class="card-title">Sao lưu & Xuất dữ liệu</h2>
-          <p class="card-desc">Dữ liệu được lưu trực tiếp trên iPhone của bạn. Hãy xuất file định kỳ để tránh mất khi xóa Safari.</p>
+          <p class="card-desc">Dữ liệu lưu trực tiếp trên iPhone. Xuất file định kỳ để sao lưu an toàn.</p>
           <div class="btn-stack">
             <button id="exportCsvBtn" class="btn secondary">📊 Xuất file Excel (CSV)</button>
             <button id="exportJsonBtn" class="btn secondary">💾 Sao lưu dữ liệu (JSON)</button>
@@ -104,15 +120,15 @@
         <div class="card">
           <h2 class="card-title">Cài lên Màn hình chính iPhone</h2>
           <ol class="guide-list">
-            <li>Mở trang web này bằng <strong>Safari</strong>.</li>
-            <li>Bấm nút <strong>Chia sẻ</strong> (ô vuông có mũi tên lên) ở thanh dưới.</li>
+            <li>Mở link web bằng <strong>Safari</strong>.</li>
+            <li>Bấm nút <strong>Chia sẻ (Share)</strong> ở thanh dưới.</li>
             <li>Chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
           </ol>
         </div>
 
         <div class="card danger-card">
           <h2 class="card-title">Xóa dữ liệu</h2>
-          <button id="clearAllBtn" class="btn danger">Xóa toàn bộ giao dịch</button>
+          <button id="clearAllBtn" class="btn danger" style="width:100%">Xóa toàn bộ giao dịch</button>
         </div>
       </section>
     </main>
@@ -120,16 +136,21 @@
     <!-- Bottom Tab Bar -->
     <nav class="bottom-nav">
       <button class="nav-item active" data-tab="home">
-        <span class="nav-icon">📒</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         <span class="nav-text">Chi tiêu</span>
       </button>
-      <button id="openAddBtn" class="add-fab" aria-label="Thêm chi tiêu">+</button>
+
+      <button id="openAddBtn" class="add-fab" aria-label="Thêm chi tiêu">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+
       <button class="nav-item" data-tab="stats">
-        <span class="nav-icon">📊</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
         <span class="nav-text">Thống kê</span>
       </button>
+
       <button class="nav-item" data-tab="settings">
-        <span class="nav-icon">⚙️</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span class="nav-text">Cài đặt</span>
       </button>
     </nav>
@@ -138,17 +159,23 @@
   <!-- Add / Edit Expense Modal (Bottom Sheet) -->
   <div id="txModal" class="modal-backdrop hidden">
     <div class="modal-sheet">
+      <div class="sheet-handle"></div>
       <div class="modal-header">
         <h2 id="modalTitle">Thêm chi tiêu</h2>
-        <button id="closeModalBtn" class="icon-btn" aria-label="Đóng">✕</button>
+        <button id="closeModalBtn" class="icon-btn" aria-label="Đóng">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
       <form id="txForm" class="tx-form">
         <input type="hidden" id="txId" />
 
         <div class="amount-box">
-          <label for="txAmount" class="field-label">Số tiền (VNĐ)</label>
-          <input id="txAmount" type="text" inputmode="numeric" class="amount-input" placeholder="0" required autocomplete="off" />
+          <label for="txAmount" class="field-label">Số tiền</label>
+          <div class="amount-input-wrap">
+            <input id="txAmount" type="text" inputmode="numeric" class="amount-input" placeholder="0" required autocomplete="off" />
+            <span class="currency-tag">đ</span>
+          </div>
           <div class="quick-chips">
             <button type="button" class="chip" data-add="10000">+10k</button>
             <button type="button" class="chip" data-add="20000">+20k</button>
