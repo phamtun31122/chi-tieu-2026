@@ -131,10 +131,36 @@
   }
 
   function showToast(msg) {
+    toastEl.classList.remove('action-toast');
     toastEl.textContent = msg;
     toastEl.classList.remove('hidden');
     clearTimeout(showToast._t);
     showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+  }
+
+  function showQuickActionToast(msg, onUndo, onEdit) {
+    toastEl.classList.add('action-toast');
+    toastEl.innerHTML = `
+      <span class="toast-msg">${escapeHtml(msg)}</span>
+      <div class="toast-actions">
+        <button type="button" class="toast-btn danger" id="toastUndoBtn">Hoàn tác</button>
+        <button type="button" class="toast-btn primary" id="toastEditBtn">Sửa</button>
+      </div>
+    `;
+    toastEl.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 6500);
+
+    $('toastUndoBtn').addEventListener('click', () => {
+      clearTimeout(showToast._t);
+      toastEl.classList.add('hidden');
+      onUndo();
+    });
+    $('toastEditBtn').addEventListener('click', () => {
+      clearTimeout(showToast._t);
+      toastEl.classList.add('hidden');
+      onEdit();
+    });
   }
 
   function isIncome(item) {
@@ -1157,7 +1183,61 @@ Hãy đọc ảnh và trả về DUY NHẤT một đối tượng JSON thuần (
     if (!document.hidden) renderAll();
   });
 
+  function handleQuickUrlParam() {
+    if (!window.location.search) return;
+    const params = new URLSearchParams(window.location.search);
+    const rawQuick = params.get('quick');
+    if (rawQuick === null) return;
+
+    window.history.replaceState({}, '', window.location.pathname);
+
+    const quickText = rawQuick.trim();
+    if (!quickText) return;
+
+    const parsed = parseQuickEntry(quickText);
+    if (parsed && parsed.amount > 0) {
+      const today = new Date();
+      const newId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const newItem = {
+        id: newId,
+        type: parsed.type,
+        amount: parsed.amount,
+        category: parsed.category,
+        date: toISODate(today),
+        note: parsed.note,
+        createdAt: Date.now(),
+      };
+
+      expenses.push(newItem);
+      viewYear = today.getFullYear();
+      viewMonth = today.getMonth();
+      saveExpenses();
+      renderAll();
+
+      const catName = getCategory(newItem.category, newItem.type).name;
+      const sign = newItem.type === 'income' ? '+' : '-';
+      const notePrefix = newItem.note ? `${newItem.note} ` : '';
+      showQuickActionToast(
+        `Đã lưu nhanh: ${notePrefix}${sign}${formatVND(newItem.amount)} (${catName})`,
+        () => {
+          expenses = expenses.filter((e) => e.id !== newId);
+          saveExpenses();
+          renderAll();
+          showToast('Đã hoàn tác giao dịch');
+        },
+        () => openEditModal(newId)
+      );
+    } else {
+      openAddModal();
+      quickEntryInput.value = quickText;
+      applyQuickEntryToForm(quickText);
+      setTimeout(() => txAmountInput.focus(), 60);
+      showToast('Chưa nhận diện được số tiền, vui lòng kiểm tra lại');
+    }
+  }
+
   initTheme();
   renderFilterPills();
   renderAll();
+  handleQuickUrlParam();
 })();

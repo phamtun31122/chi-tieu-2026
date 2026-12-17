@@ -1157,4 +1157,54 @@ input[type="date"].text-input {
   font-weight: 600;
   box-shadow: var(--shadow);
   z-index: 60;
+  max-width: calc(100vw - 28px);
+}
+
+.toast.action-toast {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  border-radius: 16px;
+  padding: 10px 12px;
+  width: calc(100vw - 28px);
+  max-width: 452px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.toast-msg {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.toast-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast-btn.primary {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.16);
+  color: var(--primary);
+}
+
+.toast-btn.danger {
+  color: var(--danger);
 }
