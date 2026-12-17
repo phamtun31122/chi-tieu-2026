@@ -104,52 +104,8 @@
         </div>
       </section>
 
-      <!-- TAB 3: SETTINGS -->
-      <section id="view-settings" class="tab-view">
-        <div class="card">
-          <h2 class="card-title">Giao diện</h2>
-          <div class="segmented-control" id="themeSegmented">
-            <button type="button" class="seg-btn" data-theme-val="dark">🌙 Tối</button>
-            <button type="button" class="seg-btn" data-theme-val="light">☀️ Sáng</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">Ngân sách tháng</h2>
-          <p class="card-desc">Đặt hạn mức chi tiêu mỗi tháng để theo dõi tiến độ.</p>
-          <div class="input-group">
-            <input id="budgetInput" type="text" inputmode="numeric" class="text-input" placeholder="Ví dụ: 5.000.000" />
-            <button id="saveBudgetBtn" class="btn primary">Lưu</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">Sao lưu & Xuất dữ liệu</h2>
-          <p class="card-desc">Dữ liệu lưu trực tiếp trên iPhone. Xuất file định kỳ để sao lưu an toàn.</p>
-          <div class="btn-stack">
-            <button id="exportCsvBtn" class="btn secondary">📊 Xuất file Excel (CSV)</button>
-            <button id="exportJsonBtn" class="btn secondary">💾 Sao lưu dữ liệu (JSON)</button>
-            <label class="btn secondary file-label">
-              📥 Khôi phục từ file JSON
-              <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
-            </label>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">Cài lên Màn hình chính iPhone</h2>
-          <ol class="guide-list">
-            <li>Mở link web bằng <strong>Safari</strong>.</li>
-            <li>Bấm nút <strong>Chia sẻ (Share)</strong> ở thanh dưới.</li>
-            <li>Chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
-          </ol>
-        </div>
-
-        <div class="card danger-card">
-          <h2 class="card-title">Xóa dữ liệu</h2>
-          <button id="clearAllBtn" class="btn danger" style="width:100%">Xóa toàn bộ giao dịch</button>
-        </div>
-      </section>
+      <!-- TAB 3: SETTINGS (kept for fallback, primary access via Settings Modal) -->
+      <section id="view-settings" class="tab-view"></section>
     </main>
 
     <!-- Bottom Tab Bar (3 items) -->
@@ -189,6 +145,11 @@
           <button type="button" class="seg-btn" data-type="income">💰 Tiền vào</button>
         </div>
 
+        <div class="quick-entry-box">
+          <label for="quickEntryInput" class="field-label">⚡ Nhập nhanh 1 dòng</label>
+          <input id="quickEntryInput" type="text" class="text-input quick-entry-input" placeholder='Nhập nhanh: vd "ăn phở 40k", "bố cho 5tr320", "đi net 100k"...' autocomplete="off" />
+        </div>
+
         <div class="amount-box">
           <label for="txAmount" class="field-label">Số tiền</label>
           <div class="amount-input-wrap">
@@ -225,6 +186,53 @@
           <button type="submit" id="saveTxBtn" class="btn primary flex-1">Lưu chi tiêu</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Settings Modal (Bottom Sheet) -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h2>Cài đặt & Sao lưu</h2>
+        <button id="closeSettingsBtn" class="icon-btn" aria-label="Đóng">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="settings-modal-body">
+        <div class="settings-block">
+          <span class="field-label">Giao diện</span>
+          <div class="segmented-control" id="themeSegmented">
+            <button type="button" class="seg-btn" data-theme-val="dark">🌙 Tối</button>
+            <button type="button" class="seg-btn" data-theme-val="light">☀️ Sáng</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <label for="budgetInput" class="field-label">Ngân sách tháng (VNĐ)</label>
+          <div class="input-group">
+            <input id="budgetInput" type="text" inputmode="numeric" class="text-input" placeholder="Ví dụ: 5.000.000" />
+            <button id="saveBudgetBtn" class="btn primary">Lưu</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <span class="field-label">Sao lưu & Xuất báo cáo</span>
+          <div class="btn-stack">
+            <button id="exportJsonBtn" class="btn secondary">💾 Xuất dữ liệu sao lưu (.json)</button>
+            <label class="btn secondary file-label">
+              📥 Khôi phục dữ liệu (.json)
+              <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+            </label>
+            <button id="exportCsvBtn" class="btn secondary">📊 Xuất báo cáo Excel (.csv)</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <button id="clearAllBtn" class="btn danger" style="width:100%">🗑️ Xóa toàn bộ giao dịch</button>
+        </div>
+      </div>
     </div>
   </div>
 

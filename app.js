@@ -58,6 +58,7 @@
   const txModal = $('txModal');
   const txForm = $('txForm');
   const txIdInput = $('txId');
+  const quickEntryInput = $('quickEntryInput');
   const txAmountInput = $('txAmount');
   const txDateInput = $('txDate');
   const txNoteInput = $('txNote');
@@ -65,6 +66,7 @@
   const deleteTxBtn = $('deleteTxBtn');
   const saveTxBtn = $('saveTxBtn');
   const modalTitle = $('modalTitle');
+  const settingsModal = $('settingsModal');
   const budgetInput = $('budgetInput');
   const openSettingsBtn = $('openSettingsBtn');
   const toastEl = $('toast');
@@ -453,8 +455,99 @@
     renderStats();
   }
 
+  const QUICK_INCOME_RULES = [
+    { keywords: ['bố cho'], category: 'dad' },
+    { keywords: ['mẹ cho'], category: 'mom' },
+    { keywords: ['lương', 'thưởng'], category: 'work' },
+    { keywords: ['tiền vào', 'nhận tiền', 'hoàn tiền', 'trả nợ'], category: 'gift' },
+  ];
+
+  const QUICK_EXPENSE_RULES = [
+    { category: 'food', keywords: ['đồ ăn', 'trà sữa', 'ăn', 'cơm', 'phở', 'bún', 'mì', 'bánh', 'lẩu', 'nướng'] },
+    { category: 'coffee', keywords: ['cà phê', 'phúc long', 'highlands', 'cafe', 'cf'] },
+    { category: 'transport', keywords: ['xanh sm', 'gửi xe', 'vé xe', 'xăng', 'grab', 'taxi', 'be'] },
+    { category: 'entertain', keywords: ['karaoke', 'bi-a', 'net', 'game', 'phim', 'rạp'] },
+    { category: 'bills', keywords: ['điện', 'nước', 'mạng', 'wifi', 'nhà', 'shopee', 'lazada', 'tiktok'] },
+    { category: 'health', keywords: ['nha khoa', 'thuốc', 'khám', 'bệnh', 'gym'] },
+    { category: 'shopping', keywords: ['quần', 'áo', 'giày', 'dép', 'đồ'] },
+  ];
+
+  function hasKeyword(lowerText, keyword) {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'u').test(lowerText);
+  }
+
+  /**
+   * Parse a 1-line Vietnamese quick entry like "ăn phở 40k" or "bố cho 5tr320".
+   * Pure JS, no external API.
+   */
+  function parseQuickEntry(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+
+    let amount = 0;
+    let remaining = text;
+
+    const millionMatch = remaining.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(?:tr|m)(?:\s*(\d+))?(?=\s|$)/i);
+    const thousandMatch = remaining.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*k(?=\s|$)/i);
+    const plainNumMatch = remaining.match(/(?:^|\s)(\d{1,3}(?:[.,]\d{3})+|\d+)(?=\s|$)/);
+
+    if (millionMatch) {
+      const whole = Number(millionMatch[1].replace(',', '.'));
+      const fracDigits = millionMatch[2];
+      const frac = fracDigits ? Number(`0.${fracDigits}`) : 0;
+      amount = Math.round((whole + frac) * 1000000);
+      remaining = remaining.replace(millionMatch[0], ' ');
+    } else if (thousandMatch) {
+      const val = Number(thousandMatch[1].replace(',', '.'));
+      amount = Math.round(val * 1000);
+      remaining = remaining.replace(thousandMatch[0], ' ');
+    } else if (plainNumMatch) {
+      amount = parseDigits(plainNumMatch[1]);
+      remaining = remaining.replace(plainNumMatch[0], ' ');
+    }
+
+    const note = remaining.replace(/\s+/g, ' ').trim();
+    const lower = text.toLowerCase();
+
+    let type = 'expense';
+    let category = 'other';
+
+    const incomeRule = QUICK_INCOME_RULES.find((r) => r.keywords.some((kw) => hasKeyword(lower, kw)));
+    if (incomeRule) {
+      type = 'income';
+      category = incomeRule.category;
+    } else {
+      const expRule = QUICK_EXPENSE_RULES.find((r) => r.keywords.some((kw) => hasKeyword(lower, kw)));
+      if (expRule) category = expRule.category;
+    }
+
+    return { type, category, amount, note };
+  }
+
+  function applyQuickEntryToForm(text) {
+    const parsed = parseQuickEntry(text);
+    if (!parsed) return;
+    selectedCategory = parsed.category;
+    setTxType(parsed.type);
+    txAmountInput.value = parsed.amount > 0 ? parsed.amount.toLocaleString('vi-VN') : '';
+    txNoteInput.value = parsed.note;
+  }
+
+  quickEntryInput.addEventListener('input', () => {
+    applyQuickEntryToForm(quickEntryInput.value);
+  });
+
+  quickEntryInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyQuickEntryToForm(quickEntryInput.value);
+    }
+  });
+
   function openAddModal() {
     txIdInput.value = '';
+    quickEntryInput.value = '';
     txAmountInput.value = '';
     txDateInput.value = toISODate(new Date());
     txNoteInput.value = '';
@@ -463,13 +556,14 @@
     modalTitle.textContent = 'Thêm giao dịch';
     deleteTxBtn.classList.add('hidden');
     txModal.classList.remove('hidden');
-    setTimeout(() => txAmountInput.focus(), 50);
+    setTimeout(() => quickEntryInput.focus(), 50);
   }
 
   function openEditModal(id) {
     const item = expenses.find((e) => e.id === id);
     if (!item) return;
     txIdInput.value = item.id;
+    quickEntryInput.value = '';
     txAmountInput.value = item.amount.toLocaleString('vi-VN');
     txDateInput.value = item.date;
     txNoteInput.value = item.note || '';
@@ -581,7 +675,6 @@
     document.querySelectorAll('.nav-item').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
-    openSettingsBtn.classList.toggle('active', tab === 'settings');
     document.querySelectorAll('.tab-view').forEach((v) => v.classList.remove('active'));
     $(`view-${tab}`).classList.add('active');
     if (tab === 'stats') renderStats();
@@ -591,9 +684,20 @@
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  openSettingsBtn.addEventListener('click', () => {
-    const isSettingsOpen = $('view-settings').classList.contains('active');
-    switchTab(isSettingsOpen ? 'home' : 'settings');
+  function openSettingsModal() {
+    settingsModal.classList.remove('hidden');
+    openSettingsBtn.classList.add('active');
+  }
+
+  function closeSettingsModal() {
+    settingsModal.classList.add('hidden');
+    openSettingsBtn.classList.remove('active');
+  }
+
+  openSettingsBtn.addEventListener('click', openSettingsModal);
+  $('closeSettingsBtn').addEventListener('click', closeSettingsModal);
+  settingsModal.addEventListener('click', (e) => {
+    if (e.target === settingsModal) closeSettingsModal();
   });
 
   currentMonthLabel.addEventListener('click', () => {
@@ -617,26 +721,26 @@
       showToast('Chưa có dữ liệu để xuất');
       return;
     }
-    const header = ['Ngày', 'Loại', 'Danh mục', 'Số tiền (VNĐ)', 'Ghi chú'];
+    const header = ['Ngày', 'Loại (Chi/Thu)', 'Danh mục', 'Số tiền', 'Ghi chú'];
     const rows = expenses
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date))
       .map((e) => [
         e.date,
-        isIncome(e) ? 'Tiền vào' : 'Chi tiêu',
+        isIncome(e) ? 'Thu' : 'Chi',
         getCategory(e.category, e.type).name,
         e.amount,
         `"${(e.note || '').replace(/"/g, '""')}"`,
       ]);
     const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    downloadFile(csv, `chi-tieu-${toISODate(new Date())}.csv`, 'text/csv;charset=utf-8;');
-    showToast('Đã tải file CSV');
+    downloadFile(csv, `chitieu_report_${toISODate(new Date())}.csv`, 'text/csv;charset=utf-8;');
+    showToast('Đã xuất báo cáo Excel (.csv)');
   });
 
   $('exportJsonBtn').addEventListener('click', () => {
     const payload = JSON.stringify({ expenses, budget, exportedAt: new Date().toISOString() }, null, 2);
-    downloadFile(payload, `backup-chi-tieu-${toISODate(new Date())}.json`, 'application/json');
-    showToast('Đã tải file sao lưu JSON');
+    downloadFile(payload, `chitieu_backup_${toISODate(new Date())}.json`, 'application/json');
+    showToast('Đã tải file sao lưu (.json)');
   });
 
   $('importJsonInput').addEventListener('change', (e) => {
@@ -646,16 +750,30 @@
     reader.onload = () => {
       try {
         const data = JSON.parse(reader.result);
-        if (Array.isArray(data.expenses)) {
-          expenses = data.expenses;
-          saveExpenses();
+        const importedExpenses = Array.isArray(data) ? data : data.expenses;
+        if (!Array.isArray(importedExpenses)) {
+          showToast('File sao lưu không đúng định dạng');
+          return;
         }
-        if (typeof data.budget === 'number') {
+        const isValid = importedExpenses.every(
+          (item) => item && typeof item.amount === 'number' && typeof item.date === 'string'
+        );
+        if (!isValid) {
+          showToast('Dữ liệu trong file sao lưu không hợp lệ');
+          return;
+        }
+        if (!confirm(`Khôi phục ${importedExpenses.length} giao dịch từ file? Dữ liệu hiện tại sẽ bị ghi đè.`)) {
+          return;
+        }
+        expenses = importedExpenses;
+        saveExpenses();
+        if (!Array.isArray(data) && typeof data.budget === 'number') {
           budget = data.budget;
           localStorage.setItem(STORAGE_KEYS.BUDGET, String(budget));
           budgetInput.value = budget > 0 ? budget.toLocaleString('vi-VN') : '';
         }
         renderAll();
+        closeSettingsModal();
         showToast('Khôi phục dữ liệu thành công');
       } catch {
         showToast('File sao lưu không hợp lệ');
