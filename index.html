@@ -92,6 +92,24 @@
 
       <!-- TAB 2: STATS -->
       <section id="view-stats" class="tab-view">
+        <div class="card stats-overview-card">
+          <h2 class="card-title">Tổng quan dòng tiền</h2>
+          <div class="stats-flow-grid">
+            <div class="flow-item">
+              <span class="flow-label">Tiền vào (Thu)</span>
+              <strong id="statsIncome" class="flow-val income">+0 đ</strong>
+            </div>
+            <div class="flow-item">
+              <span class="flow-label">Đã chi (Chi)</span>
+              <strong id="statsExpense" class="flow-val expense">-0 đ</strong>
+            </div>
+            <div class="flow-item">
+              <span class="flow-label">Chênh lệch</span>
+              <strong id="statsBalance" class="flow-val">0 đ</strong>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <h2 class="card-title">Chi tiêu theo danh mục</h2>
           <div id="donutContainer" class="donut-container"></div>
@@ -99,7 +117,10 @@
         </div>
 
         <div class="card">
-          <h2 class="card-title">Chi tiêu theo ngày</h2>
+          <div class="card-head-row">
+            <h2 class="card-title" style="margin:0">Chi tiêu theo ngày</h2>
+            <span id="statsPeakDay" class="peak-badge"></span>
+          </div>
           <div id="dailyChart" class="daily-chart"></div>
         </div>
       </section>

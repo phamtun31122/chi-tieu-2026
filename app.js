@@ -51,6 +51,10 @@
   const filterPillsEl = $('filterPills');
   const searchInput = $('searchInput');
   const transactionList = $('transactionList');
+  const statsIncomeEl = $('statsIncome');
+  const statsExpenseEl = $('statsExpense');
+  const statsBalanceEl = $('statsBalance');
+  const statsPeakDayEl = $('statsPeakDay');
   const donutContainer = $('donutContainer');
   const categoryBreakdown = $('categoryBreakdown');
   const dailyChart = $('dailyChart');
@@ -365,15 +369,26 @@
     })[m]);
   }
 
-  // Render Stats (expenses only)
+  // Render Stats
   function renderStats() {
-    const monthItems = getMonthItems().filter((e) => !isIncome(e));
+    const allMonthItems = getMonthItems();
+    const monthIncome = allMonthItems.filter((e) => isIncome(e)).reduce((s, e) => s + e.amount, 0);
+    const monthItems = allMonthItems.filter((e) => !isIncome(e));
     const total = monthItems.reduce((s, e) => s + e.amount, 0);
+    const balance = monthIncome - total;
+
+    statsIncomeEl.textContent = `+${formatVND(monthIncome)}`;
+    statsExpenseEl.textContent = `-${formatVND(total)}`;
+    statsBalanceEl.textContent = `${balance > 0 ? '+' : ''}${formatVND(balance)}`;
+    statsBalanceEl.classList.remove('income', 'expense');
+    if (balance > 0) statsBalanceEl.classList.add('income');
+    else if (balance < 0) statsBalanceEl.classList.add('expense');
 
     if (total === 0) {
-      donutContainer.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Chưa có dữ liệu chi tiêu tháng này</div>';
+      donutContainer.innerHTML = '<div style="color:var(--text-muted);padding:20px;text-align:center;">Chưa có dữ liệu chi tiêu tháng này</div>';
       categoryBreakdown.innerHTML = '';
-      dailyChart.innerHTML = '';
+      statsPeakDayEl.textContent = '';
+      dailyChart.innerHTML = '<div style="grid-column:1/-1;color:var(--text-muted);text-align:center;align-self:center;">Chưa có giao dịch chi</div>';
       return;
     }
 
@@ -435,15 +450,22 @@
       const day = Number(item.date.split('-')[2]);
       if (day >= 1 && day <= daysInMonth) dailyTotals[day - 1] += item.amount;
     }
-    const maxDay = Math.max(...dailyTotals, 1);
+    const maxVal = Math.max(...dailyTotals, 0);
+    const maxDay = Math.max(maxVal, 1);
+    const peakIdx = dailyTotals.indexOf(maxVal);
+    statsPeakDayEl.textContent = maxVal > 0 ? `Cao nhất: Ngày ${peakIdx + 1} (${formatVND(maxVal)})` : '';
 
+    dailyChart.style.setProperty('--days', String(daysInMonth));
     dailyChart.innerHTML = dailyTotals
       .map((val, idx) => {
+        const dayNum = idx + 1;
         const h = Math.round((val / maxDay) * 115);
+        const isPeak = maxVal > 0 && val === maxVal;
+        const showLabel = dayNum === 1 || dayNum % 5 === 0 || dayNum === daysInMonth;
         return `
-          <div class="bar-col" title="Ngày ${idx + 1}: ${formatVND(val)}">
-            <div class="bar-fill" style="height:${val > 0 ? Math.max(h, 4) : 2}px; opacity:${val > 0 ? 1 : 0.18}"></div>
-            <span class="bar-label">${idx + 1}</span>
+          <div class="bar-col" title="Ngày ${dayNum}: ${formatVND(val)}">
+            <div class="bar-fill ${isPeak ? 'peak' : ''}" style="height:${val > 0 ? Math.max(h, 4) : 2}px; opacity:${val > 0 ? 1 : 0.18}"></div>
+            <span class="bar-label">${showLabel ? dayNum : ''}</span>
           </div>
         `;
       })
