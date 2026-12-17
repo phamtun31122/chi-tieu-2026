@@ -3,6 +3,7 @@
     EXPENSES: 'chi_tieu_expenses_v1',
     BUDGET: 'chi_tieu_budget_v1',
     THEME: 'chi_tieu_theme_v1',
+    GEMINI_KEY: 'gemini_api_key',
   };
 
   const EXPENSE_CATEGORIES = [
@@ -72,6 +73,12 @@
   const modalTitle = $('modalTitle');
   const settingsModal = $('settingsModal');
   const budgetInput = $('budgetInput');
+  const geminiKeyInput = $('geminiKeyInput');
+  const toggleGeminiKeyBtn = $('toggleGeminiKeyBtn');
+  const saveGeminiKeyBtn = $('saveGeminiKeyBtn');
+  const scanBillLabel = $('scanBillLabel');
+  const scanBillText = $('scanBillText');
+  const scanBillInput = $('scanBillInput');
   const openSettingsBtn = $('openSettingsBtn');
   const toastEl = $('toast');
 
@@ -736,6 +743,172 @@
     localStorage.setItem(STORAGE_KEYS.BUDGET, String(budget));
     renderHome();
     showToast(budget > 0 ? 'Đã lưu ngân sách tháng' : 'Đã tắt ngân sách');
+  });
+
+  // Gemini API Key Settings
+  geminiKeyInput.value = localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '';
+  toggleGeminiKeyBtn.addEventListener('click', () => {
+    const isHidden = geminiKeyInput.type === 'password';
+    geminiKeyInput.type = isHidden ? 'text' : 'password';
+    toggleGeminiKeyBtn.textContent = isHidden ? '🙈' : '👁️';
+  });
+
+  saveGeminiKeyBtn.addEventListener('click', () => {
+    const key = geminiKeyInput.value.trim();
+    if (key) {
+      localStorage.setItem(STORAGE_KEYS.GEMINI_KEY, key);
+      showToast('Đã lưu Gemini API Key');
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.GEMINI_KEY);
+      showToast('Đã xóa Gemini API Key');
+    }
+  });
+
+  // Compress/resize image via HTML5 Canvas (maxWidth=1024, JPEG quality=0.8)
+  function compressImageToBase64(file, maxWidth = 1024, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let { width, height } = img;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrl.split(',')[1]);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Không thể đọc file ảnh'));
+      };
+      img.src = url;
+    });
+  }
+
+  function matchCategoryByName(name, type) {
+    const list = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+    const norm = String(name || '').trim().toLowerCase();
+    const found = list.find((c) => c.name.toLowerCase() === norm) ||
+      list.find((c) => norm.includes(c.name.toLowerCase()));
+    return found ? found.id : list[list.length - 1].id;
+  }
+
+  async function scanReceiptWithGemini(base64Image, apiKey) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const todayIso = toISODate(new Date());
+    const prompt = `Bạn là trợ lý trích xuất hóa đơn và ảnh chuyển khoản ngân hàng Việt Nam.
+Hãy đọc ảnh và trả về DUY NHẤT một đối tượng JSON thuần (không giải thích thêm) gồm đúng 5 trường sau:
+- "type": "expense" (khoản chi / thanh toán / mua hàng) hoặc "income" (nhận tiền chuyển khoản / tiền vào).
+- "amount": số tiền dạng số nguyên VNĐ (ví dụ 45000).
+- "category": chọn 1 tên chính xác trong danh sách: nếu type="expense" chọn trong ["Ăn uống", "Di chuyển", "Mua sắm", "Hóa đơn", "Giải trí", "Sức khỏe", "Cà phê", "Khác"]; nếu type="income" chọn trong ["Bố cho", "Mẹ / Gia đình", "Làm thêm", "Khác"].
+- "note": tóm tắt ngắn nội dung giao dịch / tên quán / người nhận (tối đa 5-6 từ).
+- "date": ngày trên hóa đơn theo định dạng "YYYY-MM-DD" (nếu không thấy hoặc không rõ ngày thì dùng "${todayIso}").`;
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: 'image/jpeg', data: base64Image } },
+            ],
+          },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const msg = errBody?.error?.message || '';
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        throw new Error('Gemini API Key không hợp lệ hoặc chưa được cấp quyền.');
+      }
+      if (res.status === 404) {
+        throw new Error('Không tìm thấy model gemini-2.5-flash.');
+      }
+      if (res.status === 429) {
+        throw new Error('API Key đã hết hạn mức miễn phí (429). Vui lòng thử lại sau.');
+      }
+      throw new Error(msg || `Lỗi Gemini API (${res.status})`);
+    }
+
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const cleaned = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    let parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      throw new Error('Không đọc được dữ liệu JSON từ hóa đơn. Thử ảnh rõ hơn nhé.');
+    }
+    return parsed;
+  }
+
+  scanBillLabel.addEventListener('click', (e) => {
+    const apiKey = (localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '').trim();
+    if (!apiKey) {
+      e.preventDefault();
+      showToast('Chưa có API Key! Vào Cài đặt (⚙️) để dán key nhé.');
+    }
+  });
+
+  scanBillInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const apiKey = (localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '').trim();
+    if (!apiKey) {
+      showToast('Chưa có API Key! Vào Cài đặt (⚙️) để dán key nhé.');
+      return;
+    }
+
+    scanBillLabel.classList.add('loading');
+    scanBillText.textContent = '⏳ Đang đọc hóa đơn...';
+    saveTxBtn.disabled = true;
+    scanBillInput.disabled = true;
+
+    try {
+      const base64 = await compressImageToBase64(file, 1024, 0.8);
+      const result = await scanReceiptWithGemini(base64, apiKey);
+
+      const type = result.type === 'income' ? 'income' : 'expense';
+      const amount = Math.round(Number(result.amount) || 0);
+      selectedCategory = matchCategoryByName(result.category, type);
+      setTxType(type);
+
+      if (amount > 0) {
+        txAmountInput.value = amount.toLocaleString('vi-VN');
+      }
+      if (typeof result.note === 'string' && result.note.trim()) {
+        txNoteInput.value = result.note.trim().slice(0, 60);
+      }
+      if (typeof result.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(result.date)) {
+        txDateInput.value = result.date;
+      }
+
+      showToast('Đã trích xuất hóa đơn! Kiểm tra rồi bấm Lưu');
+    } catch (err) {
+      showToast(err?.message || 'Lỗi khi quét hóa đơn');
+    } finally {
+      scanBillLabel.classList.remove('loading');
+      scanBillText.textContent = '📷 Quét bill / Ảnh chuyển khoản';
+      saveTxBtn.disabled = false;
+      scanBillInput.disabled = false;
+    }
   });
 
   $('exportCsvBtn').addEventListener('click', () => {
