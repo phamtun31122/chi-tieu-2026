@@ -506,7 +506,7 @@
         const dayNum = idx + 1;
         const h = Math.round((val / maxDay) * 115);
         const isPeak = maxVal > 0 && val === maxVal;
-        const showLabel = dayNum === 1 || dayNum % 5 === 0 || dayNum === daysInMonth;
+        const showLabel = dayNum === 1 || (dayNum % 5 === 0 && dayNum < daysInMonth - 1) || dayNum === daysInMonth;
         return `
           <div class="bar-col" title="Ngày ${dayNum}: ${formatVND(val)}">
             <div class="bar-fill ${isPeak ? 'peak' : ''}" style="height:${val > 0 ? Math.max(h, 4) : 2}px; opacity:${val > 0 ? 1 : 0.18}"></div>
@@ -615,25 +615,7 @@ Hãy trả lời gọn gàng bằng tiếng Việt, chia đúng 3 mục sau (dù
     reanalyzeAiBtn.textContent = '⏳ Đang phân tích...';
 
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-      });
-
-      if (!res.ok) {
-        if (res.status === 400 || res.status === 401 || res.status === 403) {
-          throw new Error('Gemini API Key không hợp lệ.');
-        }
-        if (res.status === 429) {
-          throw new Error('API Key đã hết hạn mức miễn phí (429).');
-        }
-        throw new Error(`Lỗi Gemini API (${res.status})`);
-      }
-
-      const data = await res.json();
-      const reply = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      const reply = (await callGemini(apiKey, [{ text: prompt }])).trim();
       if (!reply) throw new Error('AI không trả về nội dung.');
 
       const cache = loadJSON(STORAGE_KEYS.AI_INSIGHTS, {});
@@ -975,8 +957,58 @@ Hãy trả lời gọn gàng bằng tiếng Việt, chia đúng 3 mục sau (dù
     return found ? found.id : list[list.length - 1].id;
   }
 
+  async function callGemini(apiKey, parts) {
+    const candidates = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-1.5-flash'];
+    const tryModel = async (modelName) => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] }),
+      });
+    };
+
+    let res = null;
+    for (const model of candidates) {
+      res = await tryModel(model);
+      if (res.status !== 404) break;
+    }
+
+    if (res && res.status === 404) {
+      const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (listRes.ok) {
+        const listData = await listRes.json().catch(() => ({}));
+        const available = (listData.models || []).filter((m) =>
+          Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent')
+        );
+        const preferred = available.find((m) => /flash/i.test(m.name)) || available[0];
+        if (preferred?.name) {
+          const modelId = preferred.name.replace(/^models\//, '');
+          res = await tryModel(modelId);
+        }
+      }
+    }
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const msg = errBody?.error?.message || '';
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        throw new Error('Gemini API Key không hợp lệ hoặc chưa được cấp quyền.');
+      }
+      if (res.status === 404) {
+        throw new Error('Không tìm thấy model Gemini khả dụng cho API Key này.');
+      }
+      if (res.status === 429) {
+        throw new Error('API Key đã hết hạn mức miễn phí (429). Vui lòng thử lại sau.');
+      }
+      throw new Error(msg || `Lỗi Gemini API (${res.status})`);
+    }
+
+    const data = await res.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  }
+
   async function scanReceiptWithGemini(base64Image, apiKey) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
     const todayIso = toISODate(new Date());
     const prompt = `Bạn là trợ lý trích xuất hóa đơn và ảnh chuyển khoản ngân hàng Việt Nam.
 Hãy đọc ảnh và trả về DUY NHẤT một đối tượng JSON thuần (không giải thích thêm) gồm đúng 5 trường sau:
@@ -986,38 +1018,10 @@ Hãy đọc ảnh và trả về DUY NHẤT một đối tượng JSON thuần (
 - "note": tóm tắt ngắn nội dung giao dịch / tên quán / người nhận (tối đa 5-6 từ).
 - "date": ngày trên hóa đơn theo định dạng "YYYY-MM-DD" (nếu không thấy hoặc không rõ ngày thì dùng "${todayIso}").`;
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: 'image/jpeg', data: base64Image } },
-            ],
-          },
-        ],
-      }),
-    });
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      const msg = errBody?.error?.message || '';
-      if (res.status === 400 || res.status === 401 || res.status === 403) {
-        throw new Error('Gemini API Key không hợp lệ hoặc chưa được cấp quyền.');
-      }
-      if (res.status === 404) {
-        throw new Error('Không tìm thấy model gemini-2.5-flash.');
-      }
-      if (res.status === 429) {
-        throw new Error('API Key đã hết hạn mức miễn phí (429). Vui lòng thử lại sau.');
-      }
-      throw new Error(msg || `Lỗi Gemini API (${res.status})`);
-    }
-
-    const data = await res.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const rawText = await callGemini(apiKey, [
+      { text: prompt },
+      { inline_data: { mime_type: 'image/jpeg', data: base64Image } },
+    ]);
     const cleaned = rawText
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/i, '')
