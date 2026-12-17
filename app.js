@@ -4,6 +4,7 @@
     BUDGET: 'chi_tieu_budget_v1',
     THEME: 'chi_tieu_theme_v1',
     GEMINI_KEY: 'gemini_api_key',
+    AI_INSIGHTS: 'chi_tieu_ai_insights_v1',
   };
 
   const EXPENSE_CATEGORIES = [
@@ -56,6 +57,9 @@
   const statsExpenseEl = $('statsExpense');
   const statsBalanceEl = $('statsBalance');
   const statsPeakDayEl = $('statsPeakDay');
+  const aiInsightContent = $('aiInsightContent');
+  const analyzeAiBtn = $('analyzeAiBtn');
+  const reanalyzeAiBtn = $('reanalyzeAiBtn');
   const donutContainer = $('donutContainer');
   const categoryBreakdown = $('categoryBreakdown');
   const dailyChart = $('dailyChart');
@@ -252,7 +256,8 @@
     const daysElapsed = isCurrentMonth
       ? today.getDate()
       : new Date(viewYear, viewMonth + 1, 0).getDate();
-    avgBadgeEl.textContent = `TB ${formatVND(monthExpense / Math.max(daysElapsed, 1))}/ngày`;
+    const avgPerDay = monthExpense / Math.max(daysElapsed, 1);
+    avgBadgeEl.textContent = `TB ${formatVND(avgPerDay)}/ngày`;
 
     const todayIso = toISODate(today);
     const todaySum = expenses
@@ -265,14 +270,20 @@
       const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
       const daysLeft = Math.max(daysInMonth - today.getDate() + 1, 1);
       const remaining = totalPool - monthExpense;
-      dailyAllowanceBox.classList.remove('hidden', 'over');
-      if (remaining > 0) {
-        allowanceLabel.textContent = `🎯 Còn ${daysLeft} ngày · Được tiêu`;
-        allowanceValue.textContent = `${formatVND(remaining / daysLeft)}/ngày`;
-      } else {
+      const allowancePerDay = remaining / daysLeft;
+
+      dailyAllowanceBox.classList.remove('hidden', 'warn', 'over');
+      if (remaining <= 0 || allowancePerDay <= 0) {
         dailyAllowanceBox.classList.add('over');
         allowanceLabel.textContent = `⚠️ Còn ${daysLeft} ngày cuối tháng`;
         allowanceValue.textContent = 'Vượt hạn mức';
+      } else if (avgPerDay > 0 && allowancePerDay < avgPerDay * 0.5) {
+        dailyAllowanceBox.classList.add('warn');
+        allowanceLabel.textContent = `⚡ Còn ${daysLeft} ngày · Nên tiết kiệm`;
+        allowanceValue.textContent = `${formatVND(allowancePerDay)}/ngày`;
+      } else {
+        allowanceLabel.textContent = `🎯 Còn ${daysLeft} ngày · Được tiêu`;
+        allowanceValue.textContent = `${formatVND(allowancePerDay)}/ngày`;
       }
     } else {
       dailyAllowanceBox.classList.add('hidden');
@@ -396,6 +407,7 @@
       categoryBreakdown.innerHTML = '';
       statsPeakDayEl.textContent = '';
       dailyChart.innerHTML = '<div style="grid-column:1/-1;color:var(--text-muted);text-align:center;align-self:center;">Chưa có giao dịch chi</div>';
+      renderAiInsightCard();
       return;
     }
 
@@ -477,7 +489,144 @@
         `;
       })
       .join('');
+
+    renderAiInsightCard();
   }
+
+  function getMonthKey() {
+    return `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
+  }
+
+  function formatAiTextToHtml(text) {
+    return String(text || '')
+      .split(/\n{2,}/)
+      .map((para) => {
+        const safe = escapeHtml(para.trim())
+          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+          .replace(/\n/g, '<br>');
+        return safe ? `<p>${safe}</p>` : '';
+      })
+      .join('');
+  }
+
+  function renderAiInsightCard() {
+    const cache = loadJSON(STORAGE_KEYS.AI_INSIGHTS, {});
+    const cachedText = cache[getMonthKey()];
+    if (cachedText) {
+      aiInsightContent.innerHTML = formatAiTextToHtml(cachedText);
+      aiInsightContent.classList.remove('hidden');
+      reanalyzeAiBtn.classList.remove('hidden');
+      analyzeAiBtn.classList.add('hidden');
+    } else {
+      aiInsightContent.innerHTML = '';
+      aiInsightContent.classList.add('hidden');
+      reanalyzeAiBtn.classList.add('hidden');
+      analyzeAiBtn.classList.remove('hidden');
+    }
+  }
+
+  async function runAiAnalysis() {
+    const apiKey = (localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '').trim();
+    if (!apiKey) {
+      showToast('Chưa có API Key! Vào Cài đặt (⚙️) để nhập key nhé.');
+      return;
+    }
+
+    const allMonthItems = getMonthItems();
+    const monthIncome = allMonthItems.filter((e) => isIncome(e)).reduce((s, e) => s + e.amount, 0);
+    const expenseItems = allMonthItems.filter((e) => !isIncome(e));
+    const monthExpense = expenseItems.reduce((s, e) => s + e.amount, 0);
+
+    if (expenseItems.length === 0 && monthIncome === 0) {
+      showToast('Tháng này chưa có giao dịch nào để phân tích.');
+      return;
+    }
+
+    const today = new Date();
+    const isCurrentMonth = viewYear === today.getFullYear() && viewMonth === today.getMonth();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const daysElapsed = isCurrentMonth ? today.getDate() : daysInMonth;
+    const daysLeft = isCurrentMonth ? Math.max(daysInMonth - today.getDate() + 1, 1) : 0;
+    const avgPerDay = Math.round(monthExpense / Math.max(daysElapsed, 1));
+
+    const byCat = {};
+    for (const item of expenseItems) {
+      const catName = getCategory(item.category, 'expense').name;
+      byCat[catName] = (byCat[catName] || 0) + item.amount;
+    }
+    const catSummary = Object.entries(byCat)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, sum]) => `- ${name}: ${formatVND(sum)}`)
+      .join('\n');
+
+    const top5 = expenseItems
+      .slice()
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5)
+      .map((e, i) => `${i + 1}. ${formatVND(e.amount)} (${getCategory(e.category, 'expense').name}${e.note ? ` - ${e.note}` : ''}, ngày ${e.date})`)
+      .join('\n');
+
+    const prompt = `Bạn là một người bạn thân thẳng thắn, hài hước của một sinh viên Việt Nam. Hãy đọc dữ liệu chi tiêu tháng ${viewMonth + 1}/${viewYear} dưới đây và nhận xét thật ngắn gọn, thực tế:
+
+- Tổng tiền vào (Thu): ${formatVND(monthIncome)}
+- Tổng đã chi: ${formatVND(monthExpense)}
+- Trung bình mỗi ngày: ${formatVND(avgPerDay)}
+- Số ngày còn lại trong tháng: ${daysLeft} ngày
+- Chi tiết theo danh mục:
+${catSummary || 'Chưa có'}
+- Top 5 khoản chi lớn nhất:
+${top5 || 'Chưa có'}
+
+Hãy trả lời gọn gàng bằng tiếng Việt, chia đúng 3 mục sau (dùng **in đậm** tiêu đề):
+1. **Bắt bệnh đốt tiền:** chỉ thẳng danh mục/thói quen ngốn tiền nhất kèm con số cụ thể.
+2. **Dự báo cuối tháng:** đánh giá tốc độ tiêu hiện tại cuối tháng an toàn hay sắp thiếu tiền.
+3. **Gợi ý thực tế:** 2-3 mẹo cắt giảm áp dụng được ngay.`;
+
+    analyzeAiBtn.disabled = true;
+    reanalyzeAiBtn.disabled = true;
+    const prevBtnText = analyzeAiBtn.textContent;
+    analyzeAiBtn.textContent = '⏳ AI đang phân tích...';
+    reanalyzeAiBtn.textContent = '⏳ Đang phân tích...';
+
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          throw new Error('Gemini API Key không hợp lệ.');
+        }
+        if (res.status === 429) {
+          throw new Error('API Key đã hết hạn mức miễn phí (429).');
+        }
+        throw new Error(`Lỗi Gemini API (${res.status})`);
+      }
+
+      const data = await res.json();
+      const reply = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      if (!reply) throw new Error('AI không trả về nội dung.');
+
+      const cache = loadJSON(STORAGE_KEYS.AI_INSIGHTS, {});
+      cache[getMonthKey()] = reply;
+      localStorage.setItem(STORAGE_KEYS.AI_INSIGHTS, JSON.stringify(cache));
+      renderAiInsightCard();
+      showToast('Đã xong phân tích tháng!');
+    } catch (err) {
+      showToast(err?.message || 'Lỗi khi gọi AI phân tích');
+    } finally {
+      analyzeAiBtn.disabled = false;
+      reanalyzeAiBtn.disabled = false;
+      analyzeAiBtn.textContent = prevBtnText;
+      reanalyzeAiBtn.textContent = '🔄 Phân tích lại';
+    }
+  }
+
+  analyzeAiBtn.addEventListener('click', runAiAnalysis);
+  reanalyzeAiBtn.addEventListener('click', runAiAnalysis);
 
   function renderAll() {
     renderHome();

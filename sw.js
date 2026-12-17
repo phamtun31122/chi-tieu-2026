@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chi-tieu-v14';
+const CACHE_NAME = 'chi-tieu-v15';
 const ASSETS = [
   './',
   './index.html',
